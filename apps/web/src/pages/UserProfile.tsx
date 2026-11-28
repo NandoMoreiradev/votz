@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import styled from 'styled-components'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { useConversationAction, useConversationCapabilities } from '../hooks/useConversations'
+import { useConversationAction } from '../hooks/useConversations'
+import { useProfileView } from '../hooks/useProfileView'
 import { Navbar } from '../components/layout/Navbar'
 import { InviteVotzModal } from '../components/ui/InviteVotzModal'
 import { CategoryBadge, StatusBadge } from '../components/ui/Badge'
@@ -377,9 +378,7 @@ export function UserProfile() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { user: authUser } = useAuthStore()
-  const capabilities = useConversationCapabilities()
   const startChat = useConversationAction()
-  const messagingEnabled = !!capabilities.data?.messagingEnabled
   const [tab, setTab] = useState<'publicacoes' | 'relatos'>('publicacoes')
   const [page, setPage] = useState(1)
   const [postPage, setPostPage] = useState(1)
@@ -403,7 +402,8 @@ export function UserProfile() {
   const [imageDialog, setImageDialog] = useState<ImageKind | null>(null)
   const saveImage = useSaveProfileImage('users', id ?? '', ['user', id])
 
-  const isOwnProfile = !!authUser && authUser.id === id
+  const view = useProfileView({ kind: 'users', id: id ?? '' })
+  const isOwnProfile = view.isManager
   const isFollowing = followState?.following ?? false
 
   return (
@@ -458,9 +458,9 @@ export function UserProfile() {
                       Convidar pessoas
                     </FollowBtn>
                   </div>
-                ) : authUser ? (
+                ) : (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {messagingEnabled && (
+                    {view.showMessage && (
                       <FollowBtn
                         type="button"
                         $following={false}
@@ -480,12 +480,12 @@ export function UserProfile() {
                       type="button"
                       $following={isFollowing}
                       disabled={toggleFollow.isPending}
-                      onClick={() => toggleFollow.mutate()}
+                      onClick={() => (authUser ? toggleFollow.mutate() : navigate('/entrar'))}
                     >
                       {isFollowing ? 'Seguindo' : '+ Seguir'}
                     </FollowBtn>
                   </div>
-                ) : null}
+                )}
               </ProfileTopRow>
               {startChat.isError && (
                 <p role="alert" style={{ margin: '8px 0 0', fontSize: 13 }}>

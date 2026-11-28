@@ -199,8 +199,6 @@ export function useCreateContent() {
 
 export function useProfilePosts(kind: ProfileKind, id: string) {
   return useInfiniteQuery({
-    // Empresa não publica na linha do tempo: só recebe relatos.
-    enabled: kind !== 'companies',
     queryKey: ['posts', 'profile', kind, id], initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => api<Page<PostDto>>(`/posts?${kind === 'users' ? 'profileUserId' : 'authorOrgId'}=${encodeURIComponent(id)}&sort=recent&page=${pageParam}&limit=15`, { signal }),
     getNextPageParam: (last) => last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined,

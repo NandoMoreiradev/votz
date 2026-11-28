@@ -10,7 +10,7 @@ import { CategoryBadge, StatusBadge } from '../components/ui/Badge'
 import { PressureBar } from '../components/ui/PressureBar'
 import { useEntity, useEntityReports } from '../hooks/useEntities'
 import { useAuthStore } from '../store/auth.store'
-import { useMyProfiles } from '../hooks/useAuth'
+import { useProfileView } from '../hooks/useProfileView'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
@@ -586,15 +586,15 @@ export function EntityProfile() {
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [periodDays, setPeriodDays] = useState(0)
-  const { user: currentUser, activeContext, sessionReady } = useAuthStore()
-  const { data: profiles } = useMyProfiles(!!currentUser && sessionReady)
+  const { user: currentUser, activeContext } = useAuthStore()
 
   const { data: entity, isLoading } = useEntity(id!)
   const { data: reports, isLoading: loadingReports } = useEntityReports(
     id!, page, statusFilter || undefined, periodToFrom(periodDays),
   )
 
-  const isOwner = !!activeContext && activeContext.type === 'ENTITY' && activeContext.id === id
+  const view = useProfileView({ kind: 'entities', id: id!, verified: entity?.verified })
+  const isOwner = view.isManager
   const canConfigureSla = isOwner && (activeContext?.permissions?.includes('MANAGE_PROFILE') ?? false)
 
   const [imageDialog, setImageDialog] = useState<ImageKind | null>(null)
@@ -693,27 +693,27 @@ export function EntityProfile() {
                   )}
                 </MetaRow>
                 <CtaRow>
-                  {!isOwner && <FollowButton targetType="ENTITY" targetId={entity.id} />}
+                  {view.showFollow && <FollowButton targetType="ENTITY" targetId={entity.id} />}
                   <ReportCta to={`/novo?recipientType=ENTITY&recipientId=${entity.id}&recipientName=${encodeURIComponent(entity.legalName)}`}>
                     + Criar relato
                   </ReportCta>
-                  {!isOwner && currentUser && <PageMessageButton orgType="ENTITY" orgId={entity.id} />}
+                  {view.showMessage && <PageMessageButton orgType="ENTITY" orgId={entity.id} />}
                   {isOwner && (
                     <ReportCta to={`/entidade/${entity.id}/editar`} $variant="outline">
                       Editar perfil
                     </ReportCta>
                   )}
-                  {isOwner && (
+                  {view.showOwnerShortcuts && (
                     <ReportCta to="/painel-dados" $variant="solid">
                       Painel de dados
                     </ReportCta>
                   )}
-                  {isOwner && (
+                  {view.showOwnerShortcuts && (
                     <ReportCta to="/entidade/prazos" $variant="solid">
                       Prazos SLA & Fila
                     </ReportCta>
                   )}
-                  {!entity.verified && currentUser && !isOwner && (
+                  {view.showClaim && (
                     <ReportCta
                       to={`/reivindicar/entidade/${entity.id}`}
                       $variant="outline"
@@ -722,8 +722,7 @@ export function EntityProfile() {
                     </ReportCta>
                   )}
                 </CtaRow>
-                {!isOwner &&
-                  profiles?.orgs.some((o) => o.type === 'ENTITY' && o.id === entity.id) && (
+                {view.showSwitchPrompt && (
                     <OrgContextPrompt orgName={entity.legalName} actionLabel="responder ou gerenciar" />
                   )}
               </HeaderInfo>

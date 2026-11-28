@@ -102,6 +102,8 @@ export interface PublicProfile {
   coverUrl?: string | null; followersCount?: number
   logoUrl?: string | null; bio?: string | null; description?: string | null
   office?: string; city?: string | null; state?: string | null; verified?: boolean
+  /** Político: situação do mandato (ATIVO, ENCERRADO, AFASTADO). */
+  status?: string
   votzScore?: number; reputation?: number
   username?: string | null; createdAt?: string
   _count?: { reports?: number; votes?: number; comments?: number }

@@ -33,6 +33,9 @@ jobs:
           npm run build --workspace=packages/shared-types
           npm run build --workspace=packages/zod-schemas
 
+      - name: Test shared rules (profile screens)
+        run: npm test --workspace=packages/shared-types
+
       - name: Typecheck API and Web
         run: |
           npx tsc --noEmit -p apps/api/tsconfig.json

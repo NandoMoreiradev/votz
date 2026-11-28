@@ -12,7 +12,7 @@ import { usePolitician, usePoliticianReports } from '../hooks/usePoliticians'
 import { usePoliticianPropostas, PublicProposta } from '../hooks/usePropostas'
 import { useDebates } from '../hooks/useDebates'
 import { useAuthStore } from '../store/auth.store'
-import { useMyProfiles } from '../hooks/useAuth'
+import { useProfileView } from '../hooks/useProfileView'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
@@ -580,8 +580,7 @@ export function PoliticianProfile() {
   const [activeTab, setActiveTab] = useState<'relatos' | 'propostas' | 'debates'>('relatos')
   const [propostaPage, setPropostaPage] = useState(1)
   const [propostaStatusFilter, setPropostaStatusFilter] = useState('')
-  const { user: currentUser, activeContext, sessionReady } = useAuthStore()
-  const { data: profiles } = useMyProfiles(!!currentUser && sessionReady)
+  const { user: currentUser } = useAuthStore()
   const { data: politician, isLoading } = usePolitician(id!)
   const { data: reports, isLoading: loadingReports } = usePoliticianReports(
     id!, page, statusFilter || undefined, periodToFrom(periodDays),
@@ -592,7 +591,8 @@ export function PoliticianProfile() {
     propostaStatusFilter || undefined,
   )
 
-  const canEdit = !!activeContext && activeContext.type === 'POLITICIAN' && activeContext.id === id
+  const view = useProfileView({ kind: 'politicians', id: id!, verified: politician?.verified, status: politician?.status })
+  const canEdit = view.isManager
   const { data: debates } = useDebates({ politicianId: id! })
   const [imageDialog, setImageDialog] = useState<ImageKind | null>(null)
   const saveImage = useSaveProfileImage('politicians', id!, ['politician', id])
@@ -697,8 +697,8 @@ export function PoliticianProfile() {
                   Mandato: {formatDate(politician.termStart)} → {formatDate(politician.termEnd)}
                 </Term>
                 <CtaRow>
-                  {!canEdit && <FollowButton targetType="POLITICIAN" targetId={politician.id} />}
-                  {politician.status === 'ATIVO' ? (
+                  {view.showFollow && <FollowButton targetType="POLITICIAN" targetId={politician.id} />}
+                  {view.report.enabled ? (
                     <ReportCta to={`/novo?recipientType=POLITICIAN&recipientId=${politician.id}&recipientName=${encodeURIComponent(politician.name)}`}>
                       + Criar relato
                     </ReportCta>
@@ -706,6 +706,8 @@ export function PoliticianProfile() {
                     <ReportCta
                       to="#"
                       onClick={(e) => e.preventDefault()}
+                      aria-disabled="true"
+                      title={view.report.disabledReason ?? undefined}
                       style={{ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' }}
                     >
                       + Criar relato
@@ -716,18 +718,18 @@ export function PoliticianProfile() {
                       Editar perfil
                     </ReportCta>
                   )}
-                  {canEdit && (
+                  {view.showOwnerShortcuts && (
                     <ReportCta to="/painel-dados" $variant="solid">
                       Painel de dados
                     </ReportCta>
                   )}
-                  {canEdit && politician.status === 'ATIVO' && (
+                  {view.showNewProposal && (
                     <ReportCta to="/proposta/nova" $variant="positive">
                       + Nova proposta
                     </ReportCta>
                   )}
-                  {!canEdit && currentUser && <PageMessageButton orgType="POLITICIAN" orgId={politician.id} />}
-                  {!politician.verified && currentUser && !canEdit && (
+                  {view.showMessage && <PageMessageButton orgType="POLITICIAN" orgId={politician.id} />}
+                  {view.showClaim && (
                     <ReportCta
                       to={`/reivindicar/politico/${politician.id}`}
                       $variant="outline"
@@ -736,8 +738,10 @@ export function PoliticianProfile() {
                     </ReportCta>
                   )}
                 </CtaRow>
-                {!canEdit &&
-                  profiles?.orgs.some((o) => o.type === 'POLITICIAN' && o.id === politician.id) && (
+                {view.report.disabledReason && (
+                  <p style={{ margin: '8px 0 0', fontSize: '0.8125rem' }}>{view.report.disabledReason}</p>
+                )}
+                {view.showSwitchPrompt && (
                     <OrgContextPrompt orgName={politician.name} actionLabel="responder ou criar propostas" />
                   )}
               </Info>

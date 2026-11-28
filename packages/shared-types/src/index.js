@@ -35,4 +35,5 @@ __exportStar(require("./press"), exports);
 __exportStar(require("./context-notes"), exports);
 __exportStar(require("./surveys"), exports);
 __exportStar(require("./report-lifecycle"), exports);
+__exportStar(require("./profile-view"), exports);
 //# sourceMappingURL=index.js.map
