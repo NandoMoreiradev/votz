@@ -62,6 +62,25 @@ export class MobileAuthController {
     return this.auth.mfaEnable(user.id, dto.code, true, ip)
   }
 
+  @Post('sessions')
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List the account sessions, marking the one that owns the supplied native refresh token as current' })
+  sessions(@CurrentUser() user: { id: string }, @Body() dto: MobileRefreshDto) {
+    return this.auth.listActiveSessions(user.id, dto.refreshToken)
+  }
+
+  @Post('sessions/revoke-others')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke every other session, keeping the native session that owns the supplied refresh token' })
+  revokeOtherSessions(@CurrentUser() user: { id: string }, @Body() dto: MobileRefreshDto) {
+    return this.auth.revokeAllOtherSessions(user.id, dto.refreshToken)
+  }
+
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)

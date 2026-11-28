@@ -13,6 +13,7 @@ describe('Native authentication transport', () => {
   const session = { user: { id: 'u1' }, accessToken: 'access', refreshToken: 'opaque-refresh' }
   const service = {
     login: jest.fn(), refresh: jest.fn(), logout: jest.fn(), mfaVerifyLogin: jest.fn(), mfaEnable: jest.fn(),
+    listActiveSessions: jest.fn(), revokeAllOtherSessions: jest.fn(),
   }
   const controller = new MobileAuthController(service as unknown as AuthService)
   beforeEach(() => jest.resetAllMocks())
@@ -53,6 +54,18 @@ describe('Native authentication transport', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, MobileAuthController.prototype.logout)).toContain(JwtAuthGuard)
     await controller.logout({ id: 'u1' }, { refreshToken: 'device-refresh' })
     expect(service.logout).toHaveBeenCalledWith('u1', 'device-refresh')
+  })
+
+  it('lists and revokes sessions with an access JWT, using the body token to keep this device', async () => {
+    for (const handler of [MobileAuthController.prototype.sessions, MobileAuthController.prototype.revokeOtherSessions]) {
+      expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(JwtAuthGuard)
+    }
+    service.listActiveSessions.mockResolvedValue([{ familyId: 'f1', current: true }])
+    await expect(controller.sessions({ id: 'u1' }, { refreshToken: 'device-refresh' })).resolves.toEqual([{ familyId: 'f1', current: true }])
+    expect(service.listActiveSessions).toHaveBeenCalledWith('u1', 'device-refresh')
+    service.revokeAllOtherSessions.mockResolvedValue({ revokedCount: 2 })
+    await expect(controller.revokeOtherSessions({ id: 'u1' }, { refreshToken: 'device-refresh' })).resolves.toEqual({ revokedCount: 2 })
+    expect(service.revokeAllOtherSessions).toHaveBeenCalledWith('u1', 'device-refresh')
   })
 
   it('rejects missing, non-string, short and oversized body tokens', async () => {

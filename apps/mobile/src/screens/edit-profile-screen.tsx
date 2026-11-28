@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker'
 import Camera from 'lucide-react-native/icons/camera'
 import { Redirect, router } from 'expo-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PROFILE_DEMOGRAPHICS_PURPOSE, USER_GENDERS, USER_GENDER_LABELS, type UserGender } from '@votz/shared-types'
+import { ADDRESS_COPY, PROFILE_DEMOGRAPHICS_PURPOSE, USER_GENDERS, USER_GENDER_LABELS, cepDigits, cepLookupUrl, maskCep, parseCepResponse, type CepAddress, type UserGender } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, Field, State } from '../components/ui'
 import { FormScroll, Screen, Toolbar } from '../components/screen'
 import { ChoiceSheet } from '../components/choice-sheet'
@@ -18,6 +18,12 @@ import { useAppTheme } from '../theme-context'
 import type { PublicProfile } from '../lib/types'
 
 type ImageKind = 'cover' | 'photo'
+/** Dados só da própria pessoa (`GET /users/me`), nunca públicos. */
+interface PrivateProfile {
+  birthDate: string | null; gender: UserGender | null
+  phone: string | null; zipCode: string | null; street: string | null; streetNumber: string | null
+  complement: string | null; neighborhood: string | null; city: string | null; state: string | null
+}
 /** Medidas pedidas ao cidadão (iguais às do web). O recorte do celular já abre na proporção certa. */
 const IMAGE_SPEC = {
   cover: { aspect: [3, 1] as [number, number], upload: '/storage/upload/cover', field: 'coverUrl' },
@@ -36,7 +42,45 @@ export default function EditProfileScreen() {
   const client = useQueryClient()
   useEffect(() => { if (profile.data && !initialized.current) { setName(profile.data.name || ''); setUsername(profile.data.username || ''); setBio(profile.data.bio || ''); initialized.current = true } }, [profile.data])
   // Data de nascimento e gênero: opcionais, nunca públicos (plano de anúncios, decisão 3). Vêm dos dados privados.
-  const privateData = useQuery({ queryKey: ['users', 'me', 'private'], queryFn: () => api<{ birthDate: string | null; gender: UserGender | null }>('/users/me'), enabled: !!user })
+  const privateData = useQuery({ queryKey: ['users', 'me', 'private'], queryFn: () => api<PrivateProfile>('/users/me'), enabled: !!user })
+  // Telefone e endereço (como no site): o CEP busca rua, bairro, cidade e UF; número e complemento a pessoa digita.
+  const [phone, setPhone] = useState('')
+  const [cep, setCep] = useState('')
+  const [street, setStreet] = useState('')
+  const [neighborhood, setNeighborhood] = useState('')
+  const [streetNumber, setStreetNumber] = useState('')
+  const [complement, setComplement] = useState('')
+  const privateLoaded = useRef(false)
+  useEffect(() => {
+    const p = privateData.data
+    if (!p || privateLoaded.current) return
+    privateLoaded.current = true
+    setPhone(p.phone ?? ''); setCep(maskCep(p.zipCode ?? '')); setStreet(p.street ?? ''); setNeighborhood(p.neighborhood ?? '')
+    setStreetNumber(p.streetNumber ?? ''); setComplement(p.complement ?? '')
+  }, [privateData.data])
+  const digits = cepDigits(cep)
+  const savedZip = privateData.data?.zipCode ?? ''
+  const cepLookup = useQuery({
+    queryKey: ['cep', digits],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(cepLookupUrl(digits), { signal })
+      if (!res.ok) throw new Error('not_found')
+      return parseCepResponse(digits, await res.json())
+    },
+    enabled: digits.length === 8 && digits !== savedZip,
+    retry: false,
+    staleTime: Infinity,
+  })
+  // Endereço achado pelo CEP digitado agora (some se a pessoa mudar o CEP).
+  const cepAddress: CepAddress | null = digits.length === 8 && cepLookup.data?.zipCode === digits ? cepLookup.data : null
+  const filledFor = useRef('')
+  useEffect(() => {
+    if (!cepLookup.data || filledFor.current === cepLookup.data.zipCode) return
+    filledFor.current = cepLookup.data.zipCode
+    setStreet(cepLookup.data.street); setNeighborhood(cepLookup.data.neighborhood)
+  }, [cepLookup.data])
+  const shownCity = cepAddress?.city || privateData.data?.city || ''
+  const shownState = cepAddress?.state || privateData.data?.state || ''
   const savedBirthDate = birthDateFromIso(privateData.data?.birthDate)
   const savedGender = privateData.data?.gender ?? null
   const [birthDate, setBirthDate] = useState<string | null>(null)
@@ -50,6 +94,17 @@ export default function EditProfileScreen() {
     // Vazio apaga (null); sem mudança, não envia.
     ...(birthDate !== null && birthDate !== savedBirthDate ? { birthDate: birthDateToIso(birthDate) } : {}),
     ...(gender !== undefined && gender !== savedGender ? { gender } : {}),
+    ...(phone.replace(/\D/g, '') && phone !== (privateData.data?.phone ?? '') ? { phone: phone.trim() } : {}),
+    ...(cepAddress ? {
+      zipCode: cepAddress.zipCode, street: street.trim() || cepAddress.street, neighborhood: neighborhood.trim() || cepAddress.neighborhood,
+      city: cepAddress.city, state: cepAddress.state,
+      ...(cepAddress.latitude != null ? { latitude: cepAddress.latitude } : {}), ...(cepAddress.longitude != null ? { longitude: cepAddress.longitude } : {}),
+    } : {
+      ...(street.trim() !== (privateData.data?.street ?? '') && privateData.data?.zipCode ? { street: street.trim() } : {}),
+      ...(neighborhood.trim() !== (privateData.data?.neighborhood ?? '') && privateData.data?.zipCode ? { neighborhood: neighborhood.trim() } : {}),
+    }),
+    ...(streetNumber.trim() !== (privateData.data?.streetNumber ?? '') ? { streetNumber: streetNumber.trim() } : {}),
+    ...(complement.trim() !== (privateData.data?.complement ?? '') ? { complement: complement.trim() } : {}),
   }) }), onSuccess: async (updated) => {
     client.setQueryData(['users', user!.id], updated)
     await client.invalidateQueries({ queryKey: ['users', 'me', 'private'] })
@@ -113,6 +168,22 @@ export default function EditProfileScreen() {
           <Text style={{ color: colors.primary, fontSize: 15 }}>{shownGender ? USER_GENDER_LABELS[shownGender] : 'Não informar'}</Text>
         </Pressable>
         {!!shownGender && <Button secondary title="Não informar gênero" disabled={save.isPending} onPress={() => setGender(null)} />}
+      </View>
+      <View style={{ gap: 10, paddingTop: 6 }}>
+        <Text style={{ fontFamily: theme.fonts.heading, fontSize: 16, color: colors.primary }}>{ADDRESS_COPY.locationTitle}</Text>
+        <Field label={ADDRESS_COPY.phone} value={phone} onChangeText={setPhone} placeholder={ADDRESS_COPY.phonePlaceholder} keyboardType="phone-pad" autoComplete="tel" maxLength={20} editable={!save.isPending && !privateData.isPending} />
+        <Field label={ADDRESS_COPY.cep} value={cep} onChangeText={(value) => setCep(maskCep(value))} placeholder="00000-000" keyboardType="number-pad" autoComplete="postal-code" maxLength={9} editable={!save.isPending && !privateData.isPending} />
+        {cepLookup.isFetching && <Text style={{ color: colors.muted, fontSize: 12 }}>{ADDRESS_COPY.cepLoading}</Text>}
+        <ErrorText message={cepLookup.isError ? ADDRESS_COPY.cepNotFound : undefined} />
+        {!!shownCity && <Text style={{ color: colors.text, fontSize: 14 }}>{ADDRESS_COPY.cityState(shownCity, shownState)}</Text>}
+        {(!!cepAddress || !!savedZip) && <>
+          <Field label={ADDRESS_COPY.street} value={street} onChangeText={setStreet} maxLength={200} editable={!save.isPending} />
+          <Field label={ADDRESS_COPY.neighborhood} value={neighborhood} onChangeText={setNeighborhood} maxLength={100} editable={!save.isPending} />
+        </>}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><Field label={ADDRESS_COPY.number} value={streetNumber} onChangeText={setStreetNumber} placeholder="1000" maxLength={20} editable={!save.isPending} /></View>
+          <View style={{ flex: 1 }}><Field label={ADDRESS_COPY.complement} value={complement} onChangeText={setComplement} placeholder="Apto 42" maxLength={60} editable={!save.isPending} /></View>
+        </View>
       </View>
       <ErrorText message={save.isError ? errorMessage(save.error) : undefined} />
     </FormScroll>}

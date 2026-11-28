@@ -20,6 +20,8 @@ import Clock from 'lucide-react-native/icons/clock'
 import Megaphone from 'lucide-react-native/icons/megaphone'
 import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
+import KeyRound from 'lucide-react-native/icons/key-round'
+import Bell from 'lucide-react-native/icons/bell'
 import { MANDATOMETER_COPY, ORG_PROFILE_COPY, PROFILE_TAB_LABELS, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
@@ -138,6 +140,8 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         ]
       : []),
     { key: 'edit', label: 'Editar perfil', icon: <UserPen size={20} color={colors.primary} />, onPress: () => router.push('/edit-profile') },
+    { key: 'security', label: 'Segurança da conta', subtitle: 'Senha, autenticador e sessões', icon: <KeyRound size={20} color={colors.primary} />, onPress: () => router.push('/seguranca' as Href) },
+    { key: 'notifications', label: 'Notificações e privacidade', icon: <Bell size={20} color={colors.primary} />, onPress: () => router.push('/preferencias-notificacoes' as Href) },
     { key: 'propostas', label: 'Propostas', icon: <ScrollText size={20} color={colors.primary} />, onPress: () => router.push('/propostas' as Href) },
     { key: 'imprensa', label: 'Portal de Imprensa', icon: <Newspaper size={20} color={colors.primary} />, onPress: () => router.push('/imprensa' as Href) },
     { key: 'pedidos-imprensa', label: 'Pedidos da imprensa', icon: <Inbox size={20} color={colors.primary} />, onPress: () => router.push('/pedidos-da-imprensa' as Href) },

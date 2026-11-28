@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
+import { ACCOUNT_SECURITY_COPY as COPY, newPasswordError } from '@votz/shared-types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ActiveSessionView } from '@votz/shared-types'
 import { api } from '../../lib/api'
@@ -86,6 +87,7 @@ const Feedback = styled.p<{ $error?: boolean }>`
 `
 
 export function SecuritySessionsSection() {
+  const theme = useTheme()
   const { user } = useAuthStore()
   const { data: me, refetch: refetchMe } = useMe()
   const qc = useQueryClient()
@@ -106,7 +108,7 @@ export function SecuritySessionsSection() {
     mutationFn: (payload: { currentPassword?: string; newPassword: string }) =>
       api.post('/auth/change-password', payload).then((r) => r.data),
     onSuccess: () => {
-      setPwdFeedback({ msg: hasPassword ? 'Senha alterada com sucesso.' : 'Senha definida com sucesso.' })
+      setPwdFeedback({ msg: hasPassword ? COPY.password.doneChange : COPY.password.doneSet })
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
@@ -114,7 +116,7 @@ export function SecuritySessionsSection() {
     },
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message
-      setPwdFeedback({ msg: Array.isArray(msg) ? msg[0] : msg || 'Erro ao alterar senha.', error: true })
+      setPwdFeedback({ msg: Array.isArray(msg) ? msg[0] : msg || COPY.password.failed, error: true })
     },
   })
 
@@ -131,12 +133,9 @@ export function SecuritySessionsSection() {
   function handlePasswordSubmit(e: React.FormEvent) {
     e.preventDefault()
     setPwdFeedback(null)
-    if (newPassword.length < 8) {
-      setPwdFeedback({ msg: 'A nova senha precisa ter pelo menos 8 caracteres.', error: true })
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setPwdFeedback({ msg: 'A confirmação de senha não confere.', error: true })
+    const problem = newPasswordError(newPassword, confirmPassword)
+    if (problem) {
+      setPwdFeedback({ msg: problem, error: true })
       return
     }
     changePwdMut.mutate({
@@ -150,16 +149,14 @@ export function SecuritySessionsSection() {
   return (
     <>
       <Card>
-        <Title>{hasPassword ? 'Alterar senha' : 'Definir senha'}</Title>
+        <Title>{hasPassword ? COPY.password.titleChange : COPY.password.titleSet}</Title>
         <Desc>
-          {hasPassword
-            ? 'Use uma senha forte (mínimo 8 caracteres, com letras e números).'
-            : 'Sua conta entrou via Google. Você pode definir uma senha para também acessar com e-mail.'}
+          {hasPassword ? COPY.password.descChange : COPY.password.descSet}
         </Desc>
         <form onSubmit={handlePasswordSubmit}>
           {hasPassword && (
             <Field>
-              <Label htmlFor="cur-pwd">Senha atual</Label>
+              <Label htmlFor="cur-pwd">{COPY.password.current}</Label>
               <Input
                 id="cur-pwd"
                 type="password"
@@ -170,7 +167,7 @@ export function SecuritySessionsSection() {
             </Field>
           )}
           <Field>
-            <Label htmlFor="new-pwd">Nova senha</Label>
+            <Label htmlFor="new-pwd">{COPY.password.next}</Label>
             <Input
               id="new-pwd"
               type="password"
@@ -181,7 +178,7 @@ export function SecuritySessionsSection() {
             />
           </Field>
           <Field>
-            <Label htmlFor="cnf-pwd">Confirmar nova senha</Label>
+            <Label htmlFor="cnf-pwd">{COPY.password.confirm}</Label>
             <Input
               id="cnf-pwd"
               type="password"
@@ -194,7 +191,7 @@ export function SecuritySessionsSection() {
           {pwdFeedback && <Feedback $error={pwdFeedback.error}>{pwdFeedback.msg}</Feedback>}
           <div style={{ marginTop: 14 }}>
             <Btn type="submit" disabled={changePwdMut.isPending}>
-              {changePwdMut.isPending ? 'Salvando…' : hasPassword ? 'Atualizar senha' : 'Definir senha'}
+              {changePwdMut.isPending ? COPY.password.saving : hasPassword ? COPY.password.submitChange : COPY.password.submitSet}
             </Btn>
           </div>
         </form>
@@ -203,35 +200,34 @@ export function SecuritySessionsSection() {
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <div>
-            <Title>Sessões ativas</Title>
-            <Desc>Dispositivos e navegadores conectados à sua conta no momento.</Desc>
+            <Title>{COPY.sessions.title}</Title>
+            <Desc>{COPY.sessions.desc}</Desc>
           </div>
           {sessions.length > 1 && (
             <Btn type="button" $danger disabled={revokeOthersMut.isPending} onClick={() => revokeOthersMut.mutate()}>
-              {revokeOthersMut.isPending ? 'Encerrando…' : 'Sair de outros dispositivos'}
+              {revokeOthersMut.isPending ? COPY.sessions.revoking : COPY.sessions.revokeOthers}
             </Btn>
           )}
         </div>
 
         {sessionsQuery.isLoading ? (
-          <p style={{ fontSize: '0.875rem', color: '#6B7280' }}>Carregando sessões…</p>
+          <p style={{ fontSize: '0.875rem', color: theme.colors.muted }}>{COPY.sessions.loading}</p>
         ) : sessions.length === 0 ? (
-          <p style={{ fontSize: '0.875rem', color: '#6B7280' }}>Nenhuma sessão ativa encontrada.</p>
+          <p style={{ fontSize: '0.875rem', color: theme.colors.muted }}>{COPY.sessions.empty}</p>
         ) : (
           sessions.map((s) => (
             <SessionRow key={s.familyId}>
               <div>
                 <div style={{ fontSize: '0.9375rem', fontWeight: 600 }}>
-                  {s.current ? 'Este dispositivo (sessão atual)' : `Sessão ${s.familyId.slice(0, 8)}`}
+                  {s.current ? COPY.sessions.current : COPY.sessions.other(s.familyId)}
                 </div>
-                <div style={{ fontSize: '0.8125rem', color: '#6B7280' }}>
-                  Iniciada em {new Date(s.createdAt).toLocaleString('pt-BR')} · expira em{' '}
-                  {new Date(s.expiresAt).toLocaleDateString('pt-BR')}
+                <div style={{ fontSize: '0.8125rem', color: theme.colors.muted }}>
+                  {COPY.sessions.dates(s.createdAt, s.expiresAt)}
                 </div>
               </div>
               {!s.current && (
                 <Btn type="button" $danger disabled={revokeOneMut.isPending} onClick={() => revokeOneMut.mutate(s.familyId)}>
-                  Encerrar
+                  {COPY.sessions.revoke}
                 </Btn>
               )}
             </SessionRow>
