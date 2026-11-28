@@ -1,4 +1,4 @@
-<#
+﻿<#
   Publica o Votz no ambiente de teste do Google Cloud (projeto votz-prod).
   Constrói a imagem com a pasta LOCAL (inclui trabalho sem commit), envia ao Artifact Registry
   (São Paulo) e manda o Cloud Run (us-central1) usar a imagem nova. Variáveis e segredos dos
@@ -39,9 +39,9 @@ $migrateJob = 'votz-migrate'
 $dbSecret = 'database-url-direct'   # conexão direta do Neon (sem pooler): a mesma que a API usa em DATABASE_URL/DIRECT_URL
 
 $targets = @{
-  api = @{ Dockerfile = 'apps/api/Dockerfile';        Image = 'api';        Service = 'votz-api'; BuildArgs = @() }
-  web = @{ Dockerfile = 'apps/web/Dockerfile';        Image = 'web';        Service = 'votz-web'; BuildArgs = @('--build-arg', "VITE_API_URL=$apiUrl") }
-  ads = @{ Dockerfile = 'apps/ads-server/Dockerfile'; Image = 'ads-server'; Service = 'votz-ads'; BuildArgs = @() }
+  api = @{ Dockerfile = 'apps/api/Dockerfile';        Image = 'api';        Service = 'votz-api'; BuildArgs = @(); RunArgs = @('--timeout', '3600') }
+  web = @{ Dockerfile = 'apps/web/Dockerfile';        Image = 'web';        Service = 'votz-web'; BuildArgs = @('--build-arg', "VITE_API_URL=$apiUrl"); RunArgs = @() }
+  ads = @{ Dockerfile = 'apps/ads-server/Dockerfile'; Image = 'ads-server'; Service = 'votz-ads'; BuildArgs = @(); RunArgs = @() }
 }
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
@@ -135,7 +135,8 @@ foreach ($app in $order) {
   }
 
   Write-Host "$(if ($app -eq 'api') { '3/3' } else { '2/2' }) publicando no Cloud Run ($($t.Service))"
-  & $gcloud run deploy $t.Service --image $image --region $region --project $project @deployArgs --quiet
+  # RunArgs (só a API): --timeout 3600 deixa o WebSocket aberto até 1 hora (o padrão do Cloud Run é 5 minutos)
+  & $gcloud run deploy $t.Service --image $image --region $region --project $project @deployArgs @($t.RunArgs) --quiet
   if ($LASTEXITCODE -ne 0) { Write-Host "FALHOU o deploy de $app" -ForegroundColor Red; exit 1 }
   Write-Host "$app publicado com a imagem $tag" -ForegroundColor Green
   if ($app -eq 'api') { $apiImage = $image; $apiImageBuilt = $true }
