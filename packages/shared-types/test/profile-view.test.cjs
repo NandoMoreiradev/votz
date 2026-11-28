@@ -146,11 +146,11 @@ test('aviso de mandato encerrado cita o mês do fim', () => {
 // ── Entidade e empresa (etapa 4) ─────────────────────────────────────────────
 const pv = require('../src/profile-view')
 
-test('filtros de relatos: entidade e empresa têm Contestados; só empresa não filtra por período', () => {
+test('filtros de relatos: entidade e empresa têm Contestados; os três filtram por período', () => {
   assert.deepEqual(pv.reportFilters('politicians').status.map((f) => f.value), ['', 'OPEN', 'IN_PROGRESS', 'RESOLVED'])
   assert.deepEqual(pv.reportFilters('entities').status.map((f) => f.value), ['', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'DISPUTED'])
   assert.equal(pv.reportFilters('entities').period, true)
-  assert.equal(pv.reportFilters('companies').period, false)
+  assert.equal(pv.reportFilters('companies').period, true)
   assert.deepEqual(pv.reportFilters('users').status, [])
 })
 

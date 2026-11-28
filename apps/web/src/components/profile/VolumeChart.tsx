@@ -27,12 +27,12 @@ const Bar = styled.div<{ $pct: number; $highlight: boolean }>`
   min-height: 3px;
   height: ${({ $pct }) => Math.max($pct, 4)}%;
   background: ${({ $highlight, theme }) =>
-    $highlight ? theme.colors.action : theme.colors.primary + '50'};
+    $highlight ? theme.colors.action : theme.colors.primaryText + '50'};
   border-radius: 2px 2px 0 0;
   transition: background 0.15s;
 
   &:hover {
-    background: ${({ theme }) => theme.colors.primary};
+    background: ${({ theme }) => theme.colors.primaryText};
   }
 `
 

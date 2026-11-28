@@ -1,24 +1,34 @@
 import { useState } from 'react'
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
 import { useParams, Link } from 'react-router-dom'
 import { Navbar } from '../components/layout/Navbar'
 import { CategoryBadge, StatusBadge } from '../components/ui/Badge'
 import { PressureBar } from '../components/ui/PressureBar'
 import { useCompany, useCompanyReports } from '../hooks/useCompanies'
 import { useProfileView } from '../hooks/useProfileView'
+import { ProfileLoadError } from '../components/profile/ProfileLoadError'
+import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
+import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { FollowButton, FollowersCount } from '../components/profile/FollowBits'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { COVER_UPLOAD, CoverEditButton, ProfileImageDialog, photoUploadPath, useSaveProfileImage, type ImageKind } from '../components/profile/ProfileImageDialog'
 import { useAuthStore } from '../store/auth.store'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
+import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
+import { VolumeChart } from '../components/profile/VolumeChart'
+import { MetricsBar } from '../components/profile/MetricsBar'
+import { TrustBadge } from '../components/profile/TrustBadge'
 import {
   COMPANY_SECTOR_LABELS as SECTOR_LABELS,
   COMPANY_SIZE_LABELS as SIZE_LABELS,
   ORG_PROFILE_COPY,
   ORG_REPORT_STATUS_FILTERS as STATUS_TABS,
+  REPORT_PERIOD_FILTERS as PERIOD_OPTIONS,
   ReportStatus,
+  type ProfileTab,
   formatCnpj,
+  periodToFrom,
   getCategoryLabel,
   votzScoreText,
 } from '@votz/shared-types'
@@ -131,7 +141,7 @@ const Logo = styled.div<{ $src: string | null }>`
   justify-content: center;
   font-size: 1.75rem;
   font-weight: 700;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   border: 1px solid ${({ theme }) => theme.colors.border};
 `
 
@@ -140,7 +150,7 @@ const LogoOverlay = styled.button`
   inset: 0;
   border-radius: ${({ theme }) => theme.radii.md};
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: ${({ theme }) => theme.colors.onAccent};
   font-size: 0.6875rem;
   font-weight: 600;
   border: none;
@@ -185,13 +195,13 @@ const Tag = styled.span<{ $variant?: 'verified' | 'cnpj' | 'plan' }>`
   background: ${({ $variant, theme }) =>
     $variant === 'verified' ? theme.colors.positive + '18' :
     $variant === 'cnpj' ? theme.colors.neutral :
-    $variant === 'plan' ? '#F59E0B18' :
-    theme.colors.primary + '12'};
+    $variant === 'plan' ? theme.colors.warning + '18' :
+    theme.colors.primaryText + '14'};
   color: ${({ $variant, theme }) =>
     $variant === 'verified' ? theme.colors.positive :
     $variant === 'cnpj' ? theme.colors.muted :
-    $variant === 'plan' ? '#B45309' :
-    theme.colors.primary};
+    $variant === 'plan' ? theme.colors.warning :
+    theme.colors.primaryText};
   ${({ $variant }) => $variant === 'cnpj' && 'font-family: "JetBrains Mono", monospace;'}
   text-transform: ${({ $variant }) => $variant === 'cnpj' ? 'none' : 'uppercase'};
   letter-spacing: ${({ $variant }) => $variant === 'cnpj' ? '0' : '0.04em'};
@@ -199,7 +209,7 @@ const Tag = styled.span<{ $variant?: 'verified' | 'cnpj' | 'plan' }>`
 
 const Website = styled.a`
   font-size: 0.875rem;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   &:hover { text-decoration: underline; }
 `
 
@@ -315,7 +325,7 @@ const ScoreCircle = styled.div<{ $score: number }>`
   background: conic-gradient(
     ${({ $score, theme }) =>
       $score >= 70 ? theme.colors.positive :
-      $score >= 40 ? '#F59E0B' :
+      $score >= 40 ? theme.colors.warning :
       theme.colors.action} ${({ $score }) => $score * 3.6}deg,
     ${({ theme }) => theme.colors.border} 0
   );
@@ -329,7 +339,7 @@ const ScoreCircle = styled.div<{ $score: number }>`
     position: absolute;
     width: 58px;
     height: 58px;
-    background: #fff;
+    background: ${({ theme }) => theme.colors.white};
     border-radius: 50%;
   }
 `
@@ -386,7 +396,7 @@ const CatBar = styled.div<{ $pct: number }>`
     display: block;
     height: 100%;
     width: ${({ $pct }) => $pct}%;
-    background: ${({ theme }) => theme.colors.primary};
+    background: ${({ theme }) => theme.colors.primaryText};
     border-radius: 3px;
     transition: width 0.5s ease;
   }
@@ -421,14 +431,14 @@ const StatusTab = styled.button<{ $active: boolean }>`
   border-radius: ${({ theme }) => theme.radii.full};
   border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ $active, theme }) => $active ? theme.colors.primary : 'transparent'};
-  color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.muted};
+  color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.muted};
   font-size: 0.8125rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   cursor: pointer;
   transition: all 0.15s;
   &:hover {
-    border-color: ${({ theme }) => theme.colors.primary};
-    color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.primary};
+    border-color: ${({ theme }) => theme.colors.primaryText};
+    color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.primaryText};
   }
 `
 
@@ -447,7 +457,7 @@ const ReportCard = styled(Link)`
   padding: 18px 20px;
   transition: all 0.15s;
   &:hover {
-    border-color: #c4c4c4;
+    border-color: ${({ theme }) => theme.colors.borderStrong};
     box-shadow: ${({ theme }) => theme.shadows.md};
     transform: translateY(-1px);
   }
@@ -482,9 +492,32 @@ const PageBtn = styled.button<{ $active?: boolean }>`
   border-radius: ${({ theme }) => theme.radii.md};
   border: 1px solid ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.white};
-  color: ${({ theme, $active }) => $active ? '#fff' : theme.colors.text};
+  color: ${({ theme, $active }) => $active ? theme.colors.onAccent : theme.colors.text};
   font-size: 0.875rem; cursor: pointer; transition: all 0.15s;
   &:disabled { opacity: 0.4; cursor: not-allowed; }
+`
+
+const FilterRow = styled.div`
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+`
+
+const PeriodTab = styled.button<{ $active: boolean }>`
+  padding: 4px 11px;
+  border-radius: ${({ theme }) => theme.radii.full};
+  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primaryText + '80' : theme.colors.border};
+  background: ${({ $active, theme }) => $active ? theme.colors.primaryText + '14' : 'transparent'};
+  color: ${({ $active, theme }) => $active ? theme.colors.primaryText : theme.colors.muted};
+  font-size: 0.75rem;
+  font-weight: ${({ theme }) => theme.fontWeights.medium};
+  cursor: pointer;
+  transition: all 0.15s;
+  &:hover {
+    border-color: ${({ theme }) => theme.colors.primaryText + '80'};
+    color: ${({ theme }) => theme.colors.primaryText};
+  }
 `
 
 const Skeleton = styled.div`
@@ -516,14 +549,19 @@ function timeAgo(iso: string) {
 // ── Componente ───────────────────────────────────────────────────────────────
 
 export function CompanyProfile() {
+  const t = useTheme()
   const { id } = useParams<{ id: string }>()
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const { user: currentUser } = useAuthStore()
-  const { data: company, isLoading } = useCompany(id!)
+  const [activeTab, setActiveTab] = useState<ProfileTab>('reports')
+  const [periodDays, setPeriodDays] = useState(0)
+  const { data: company, isLoading, isError, error, refetch } = useCompany(id!)
   const view = useProfileView({ kind: 'companies', id: id!, verified: company?.verified })
   const canEdit = view.isManager
-  const { data: reports, isLoading: loadingReports } = useCompanyReports(id!, page, statusFilter || undefined)
+  const { data: reports, isLoading: loadingReports, isError: reportsError, error: reportsErr, refetch: refetchReports } = useCompanyReports(
+    id!, page, statusFilter || undefined, periodToFrom(periodDays),
+  )
 
   const [imageDialog, setImageDialog] = useState<ImageKind | null>(null)
   const saveImage = useSaveProfileImage('companies', id!, ['company', id])
@@ -539,6 +577,11 @@ export function CompanyProfile() {
 
   function handleTabChange(value: string) {
     setStatusFilter(value)
+    setPage(1)
+  }
+
+  function handlePeriodChange(days: number) {
+    setPeriodDays(days)
     setPage(1)
   }
 
@@ -603,6 +646,12 @@ export function CompanyProfile() {
                   {company.verified && <Tag $variant="verified">✓ Verificada</Tag>}
                   {company.plan !== 'STARTER' && <Tag $variant="plan">{company.plan}</Tag>}
                   <Tag $variant="cnpj">{formatCnpj(company.cnpj)}</Tag>
+                  {company.metrics && (
+                    <TrustBadge
+                      classification={company.metrics.classification}
+                      trustBadge={company.metrics.trustBadge}
+                    />
+                  )}
                 </MetaRow>
                 {company.website && (
                   <MetaRow>
@@ -617,7 +666,15 @@ export function CompanyProfile() {
                     + Criar relato
                   </ReportCta>
                   {view.showMessage && <PageMessageButton orgType="COMPANY" orgId={company.id} />}
+                  {view.showEdit && (
+                    <ReportCta to={`/empresa/${company.id}/editar`} $variant="outline">
+                      Editar perfil
+                    </ReportCta>
+                  )}
                 </CtaRow>
+                {view.showSwitchPrompt && (
+                  <OrgContextPrompt orgName={company.tradeName} actionLabel="responder ou gerenciar" />
+                )}
               </HeaderInfo>
             </HeaderTop>
           </HeaderCard>
@@ -631,25 +688,27 @@ export function CompanyProfile() {
                 <StatLabel>Total de relatos</StatLabel>
               </StatBox>
               <StatBox>
-                <StatValue $color="#E63946">{openCount}</StatValue>
+                <StatValue $color={t.colors.action}>{openCount}</StatValue>
                 <StatLabel>Em aberto</StatLabel>
-                <MiniBar $pct={stats?.total ? (openCount / stats.total) * 100 : 0} $color="#E63946" />
+                <MiniBar $pct={stats?.total ? (openCount / stats.total) * 100 : 0} $color={t.colors.action} />
               </StatBox>
               <StatBox>
-                <StatValue $color="#3B82F6">{inProgressCount}</StatValue>
+                <StatValue $color={t.colors.info}>{inProgressCount}</StatValue>
                 <StatLabel>Em andamento</StatLabel>
-                <MiniBar $pct={stats?.total ? (inProgressCount / stats.total) * 100 : 0} $color="#3B82F6" />
+                <MiniBar $pct={stats?.total ? (inProgressCount / stats.total) * 100 : 0} $color={t.colors.info} />
               </StatBox>
               <StatBox>
-                <StatValue $color="#2DC653">{stats?.resolved ?? 0}</StatValue>
+                <StatValue $color={t.colors.positive}>{stats?.resolved ?? 0}</StatValue>
                 <StatLabel>Resolvidos ({resolutionRate}%)</StatLabel>
-                <MiniBar $pct={resolutionRate} $color="#2DC653" />
+                <MiniBar $pct={resolutionRate} $color={t.colors.positive} />
               </StatBox>
             </StatsRow>
+
+            {company.metrics && <MetricsBar metrics={company.metrics} />}
           </StatsCard>
           </>
         ) : (
-          <Empty>Empresa não encontrada.</Empty>
+          <ProfileLoadError kind="companies" error={isError ? error : { response: { status: 404 } }} onRetry={() => { void refetch() }} />
         )}
 
         {company && (
@@ -663,7 +722,7 @@ export function CompanyProfile() {
 
               {company.branches.length > 0 && (
                 <div style={{ marginTop: currentUser ? 20 : 0, marginBottom: 20 }}>
-                  <SectionTitle style={{ marginBottom: 12 }}>Unidades</SectionTitle>
+                  <SectionTitle style={{ marginBottom: 12 }}>{ORG_PROFILE_COPY.branchesTitle}</SectionTitle>
                   <BranchGrid>
                     {company.branches.map((b) => (
                       <BranchItem key={b.id}>
@@ -676,6 +735,9 @@ export function CompanyProfile() {
               )}
 
               <div style={{ marginTop: company.branches.length === 0 && currentUser ? 20 : 0 }}>
+                <ProfileTabBar tabs={view.tabs} value={activeTab} onChange={setActiveTab} labels={{ reports: 'Relatos recebidos' }} />
+                {activeTab === 'posts' && <ProfileOrgPosts orgId={company.id} />}
+                {activeTab === 'reports' && (<>
                 <SectionHeader>
                   <SectionTitle>Relatos direcionados</SectionTitle>
                   <StatusTabs>
@@ -691,10 +753,24 @@ export function CompanyProfile() {
                   </StatusTabs>
                 </SectionHeader>
 
+                <FilterRow>
+                  {PERIOD_OPTIONS.map((p) => (
+                    <PeriodTab
+                      key={p.days}
+                      $active={periodDays === p.days}
+                      onClick={() => handlePeriodChange(p.days)}
+                    >
+                      {p.label}
+                    </PeriodTab>
+                  ))}
+                </FilterRow>
+
                 {loadingReports ? (
                   <ReportList>
                     {[1, 2, 3].map((i) => <Skeleton key={i} style={{ height: 120 }} />)}
                   </ReportList>
+                ) : reportsError ? (
+                  <ProfileLoadError list error={reportsErr} onRetry={() => { void refetchReports() }} />
                 ) : reports && reports.data.length > 0 ? (
                   <>
                     <ReportList>
@@ -733,8 +809,9 @@ export function CompanyProfile() {
                     )}
                   </>
                 ) : (
-                  <Empty>{ORG_PROFILE_COPY.emptyReports('companies', !!statusFilter)}</Empty>
+                  <Empty>{ORG_PROFILE_COPY.emptyReports('companies', !!statusFilter || !!periodDays)}</Empty>
                 )}
+                </>)}
               </div>
             </MainCol>
 
@@ -746,6 +823,13 @@ export function CompanyProfile() {
                 </ScoreCircle>
                 <ScoreDesc>{votzScoreText('companies', company.votzScore)}</ScoreDesc>
               </SideCard>
+
+              {company.monthlyVolume && company.monthlyVolume.length > 0 && (
+                <SideCard>
+                  <SideTitle>{ORG_PROFILE_COPY.volumeTitle}</SideTitle>
+                  <VolumeChart data={company.monthlyVolume} />
+                </SideCard>
+              )}
 
               {topCategories.length > 0 && (
                 <SideCard>

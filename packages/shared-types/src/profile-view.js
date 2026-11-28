@@ -6,7 +6,7 @@
  * reivindicar, abas) é esta função. Mudou uma regra aqui, mudou nas duas plataformas.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ORG_PROFILE_COPY = exports.PRESSURE_MAX = exports.COMPANY_SIZE_LABELS = exports.COMPANY_SECTOR_LABELS = exports.ENTITY_TYPE_LABELS = exports.ORG_REPORT_STATUS_FILTERS = exports.TRANSPARENCY_COPY = exports.MANDATOMETER_COPY = exports.PUBLIC_ANALYTICS_PERIODS = exports.PROPOSTA_STATUS_FILTERS = exports.REPORT_PERIOD_FILTERS = exports.REPORT_STATUS_FILTERS = exports.REPORT_BLOCKED_REASON = exports.PROFILE_TAB_LABELS = exports.PROFILE_TABS = exports.PROFILE_KIND_BY_ORG_TYPE = exports.PROFILE_ORG_TYPE = void 0;
+exports.PROFILE_LOAD_COPY = exports.ORG_PROFILE_COPY = exports.PRESSURE_MAX = exports.COMPANY_SIZE_LABELS = exports.COMPANY_SECTOR_LABELS = exports.ENTITY_TYPE_LABELS = exports.ORG_REPORT_STATUS_FILTERS = exports.TRANSPARENCY_COPY = exports.MANDATOMETER_COPY = exports.PUBLIC_ANALYTICS_PERIODS = exports.PROPOSTA_STATUS_FILTERS = exports.REPORT_PERIOD_FILTERS = exports.REPORT_STATUS_FILTERS = exports.REPORT_BLOCKED_REASON = exports.PROFILE_TAB_LABELS = exports.PROFILE_TABS = exports.PROFILE_KIND_BY_ORG_TYPE = exports.PROFILE_ORG_TYPE = void 0;
 exports.isActiveMandate = isActiveMandate;
 exports.isProfileManager = isProfileManager;
 exports.profileView = profileView;
@@ -230,14 +230,14 @@ exports.ORG_REPORT_STATUS_FILTERS = [
     ...exports.REPORT_STATUS_FILTERS,
     { label: 'Contestados', value: 'DISPUTED' },
 ];
-/** Filtros da lista de relatos de cada tipo de perfil. A API de empresa ainda não filtra por período. */
+/** Filtros da lista de relatos de cada tipo de perfil. */
 function reportFilters(kind) {
     if (kind === 'politicians')
         return { status: exports.REPORT_STATUS_FILTERS, period: true };
     if (kind === 'entities')
         return { status: exports.ORG_REPORT_STATUS_FILTERS, period: true };
     if (kind === 'companies')
-        return { status: exports.ORG_REPORT_STATUS_FILTERS, period: false };
+        return { status: exports.ORG_REPORT_STATUS_FILTERS, period: true };
     return { status: [], period: false };
 }
 exports.ENTITY_TYPE_LABELS = {
@@ -345,5 +345,13 @@ exports.ORG_PROFILE_COPY = {
                 : kind === 'politicians'
                     ? 'Nenhum relato direcionado a este político ainda.'
                     : 'Nenhum relato por aqui',
+};
+/** Textos de carregamento e erro das telas de perfil (os mesmos do celular). */
+exports.PROFILE_LOAD_COPY = {
+    openFailed: 'Não foi possível abrir',
+    listFailed: 'Não foi possível carregar',
+    retry: 'Tentar novamente',
+    notFound: { politicians: 'Político não encontrado.', entities: 'Entidade não encontrada.', companies: 'Empresa não encontrada.', users: 'Usuário não encontrado.' },
+    emptyPosts: 'Nenhuma publicação ainda',
 };
 //# sourceMappingURL=profile-view.js.map

@@ -301,11 +301,11 @@ export const ORG_REPORT_STATUS_FILTERS = [
   { label: 'Contestados', value: 'DISPUTED' },
 ] as const
 
-/** Filtros da lista de relatos de cada tipo de perfil. A API de empresa ainda não filtra por período. */
+/** Filtros da lista de relatos de cada tipo de perfil. */
 export function reportFilters(kind: ProfileKind): { status: readonly { label: string; value: string }[]; period: boolean } {
   if (kind === 'politicians') return { status: REPORT_STATUS_FILTERS, period: true }
   if (kind === 'entities') return { status: ORG_REPORT_STATUS_FILTERS, period: true }
-  if (kind === 'companies') return { status: ORG_REPORT_STATUS_FILTERS, period: false }
+  if (kind === 'companies') return { status: ORG_REPORT_STATUS_FILTERS, period: true }
   return { status: [], period: false }
 }
 
@@ -428,4 +428,13 @@ export const ORG_PROFILE_COPY = {
           : kind === 'politicians'
             ? 'Nenhum relato direcionado a este político ainda.'
             : 'Nenhum relato por aqui',
+} as const
+
+/** Textos de carregamento e erro das telas de perfil (os mesmos do celular). */
+export const PROFILE_LOAD_COPY = {
+  openFailed: 'Não foi possível abrir',
+  listFailed: 'Não foi possível carregar',
+  retry: 'Tentar novamente',
+  notFound: { politicians: 'Político não encontrado.', entities: 'Entidade não encontrada.', companies: 'Empresa não encontrada.', users: 'Usuário não encontrado.' } as Record<ProfileKind, string>,
+  emptyPosts: 'Nenhuma publicação ainda',
 } as const

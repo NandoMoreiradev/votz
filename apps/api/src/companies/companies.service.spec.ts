@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { plainToInstance } from 'class-transformer'
 import { validate } from 'class-validator'
-import { CompaniesService } from './companies.service'
+import { CompaniesService, companyMetrics } from './companies.service'
 import { CompaniesRepository } from './companies.repository'
 import { UpdateCompanyDto } from './dto/update-company.dto'
 import { StorageService } from '../storage/storage.service'
@@ -12,6 +12,7 @@ const mockRepo = {
   findAll: jest.fn(),
   findById: jest.fn(),
   stats: jest.fn(),
+  monthlyVolume: jest.fn(),
   findReports: jest.fn(),
   hasMemberWithPermission: jest.fn(),
   update: jest.fn(),
@@ -47,10 +48,34 @@ describe('CompaniesService', () => {
 
   it('returns company with stats on findById', async () => {
     mockRepo.findById.mockResolvedValue({ id: 'c1', tradeName: 'Acme' })
-    mockRepo.stats.mockResolvedValue({ total: 5 })
+    const stats = { total: 10, resolved: 6, byStatus: { OPEN: 1, RESOLVED: 6, DISPUTED: 2 }, byCategory: [] }
+    mockRepo.stats.mockResolvedValue(stats)
+    mockRepo.monthlyVolume.mockResolvedValue([{ month: '2026-11', count: 3 }])
     mockRepo.countFollowers.mockResolvedValue(12)
     const res = await service.findById('c1')
-    expect(res).toEqual({ id: 'c1', tradeName: 'Acme', stats: { total: 5 }, followersCount: 12 })
+    expect(res).toEqual({
+      id: 'c1', tradeName: 'Acme', stats, followersCount: 12,
+      monthlyVolume: [{ month: '2026-11', count: 3 }],
+      metrics: { responseRate: 90, resolutionRate: 60, contestationRate: 25, trustBadge: true, classification: 'Empresa Comprometida' },
+    })
+  })
+
+  it('companyMetrics: zero sem relatos e classificação em alerta', () => {
+    expect(companyMetrics({ total: 0, resolved: 0, byStatus: {} })).toEqual({
+      responseRate: 0, resolutionRate: 0, contestationRate: 0, trustBadge: false, classification: 'Empresa em Alerta',
+    })
+  })
+
+  it('findReports passes the period filter as a date', async () => {
+    mockRepo.findById.mockResolvedValue({ id: 'c1' })
+    mockRepo.findReports.mockResolvedValue({ data: [], meta: {} })
+    await service.findReports('c1', 1, 10, 'OPEN', '2026-10-29T00:00:00.000Z')
+    expect(mockRepo.findReports).toHaveBeenCalledWith('c1', 1, 10, 'OPEN', new Date('2026-10-29T00:00:00.000Z'))
+  })
+
+  it('findReports rejects an invalid period date', async () => {
+    mockRepo.findById.mockResolvedValue({ id: 'c1' })
+    await expect(service.findReports('c1', 1, 10, undefined, 'ontem')).rejects.toThrow(BadRequestException)
   })
 
   it('throws NotFoundException when company missing', async () => {

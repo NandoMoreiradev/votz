@@ -93,4 +93,6 @@ export interface CompanyDetail extends PublicProfile {
   slaHours: number
   branches: CompanyBranch[]
   stats?: OrgReportStats
+  monthlyVolume?: MonthlyVolumeDatum[]
+  metrics?: ProfileMetrics
 }

@@ -111,7 +111,7 @@ const EditProfileLink = styled(Link)`
   color: ${({ theme }) => theme.colors.text};
   font-size: 0.8125rem;
   font-weight: ${({ theme }) => theme.fontWeights.semibold};
-  &:hover { border-color: ${({ theme }) => theme.colors.primary}; }
+  &:hover { border-color: ${({ theme }) => theme.colors.primaryText}; }
 `
 
 const TabsBar = styled.div`
@@ -271,15 +271,15 @@ const InstitutionalLink = styled(Link)`
   margin-top: 14px;
   padding: 7px 14px;
   border-radius: ${({ theme }) => theme.radii.md};
-  border: 1px solid ${({ theme }) => theme.colors.primary};
+  border: 1px solid ${({ theme }) => theme.colors.primaryText};
   font-size: 0.875rem;
   font-weight: 600;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   transition: all 0.15s;
   width: fit-content;
   &:hover {
     background: ${({ theme }) => theme.colors.primary};
-    color: #fff;
+    color: ${({ theme }) => theme.colors.onAccent};
   }
 `
 
