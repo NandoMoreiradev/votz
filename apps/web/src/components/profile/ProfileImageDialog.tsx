@@ -4,15 +4,14 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { Camera, ImageSquare, X } from '@phosphor-icons/react'
 import { api } from '../../lib/api'
 import { useAuthStore } from '../../store/auth.store'
+import { PROFILE_IMAGE_COPY, PROFILE_IMAGE_SPECS, PROFILE_IMAGE_TYPES, profileImageError, profileImageTarget, type ProfileImageKind, type ProfileKind } from '@votz/shared-types'
 
 /** Medidas pedidas ao cidadão. A tela mostra o recorte central, igual ao que o público vai ver. */
-export const IMAGE_SPECS = {
-  cover: { label: 'capa', width: 1500, height: 500, ratio: 3, maxMb: 5 },
-  photo: { label: 'foto', width: 400, height: 400, ratio: 1, maxMb: 5 },
-} as const
-export type ImageKind = keyof typeof IMAGE_SPECS
+// Medidas, tipos e textos são os mesmos do celular (packages/shared-types/src/org-admin.ts).
+export const IMAGE_SPECS = PROFILE_IMAGE_SPECS
+export type ImageKind = ProfileImageKind
 
-const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp']
+const ACCEPTED = PROFILE_IMAGE_TYPES
 
 const Overlay = styled.div`
   position: fixed;
@@ -155,7 +154,7 @@ export function ProfileImageDialog({ kind, title, currentUrl, uploadPath, round 
       await onSave(data.url)
     },
     onSuccess: onClose,
-    onError: () => setError('Não foi possível salvar agora. Confira a conexão e tente de novo.'),
+    onError: () => setError(PROFILE_IMAGE_COPY.saveFailed),
   })
 
   function pick(event: React.ChangeEvent<HTMLInputElement>) {
@@ -164,8 +163,8 @@ export function ProfileImageDialog({ kind, title, currentUrl, uploadPath, round 
     if (!next) return
     setError(null)
     setSize(null)
-    if (!ACCEPTED.includes(next.type)) { setError('Use uma imagem JPG, PNG ou WebP.'); return }
-    if (next.size > spec.maxMb * 1024 * 1024) { setError(`A imagem passa de ${spec.maxMb} MB. Escolha uma menor.`); return }
+    const problem = profileImageError(next.type, next.size, kind)
+    if (problem) { setError(problem); return }
     setFile(next)
   }
 
@@ -181,9 +180,9 @@ export function ProfileImageDialog({ kind, title, currentUrl, uploadPath, round 
         </Head>
 
         <Specs>
-          <li>Tamanho ideal: <b>{spec.width} × {spec.height} px</b> ({kind === 'cover' ? 'proporção 3:1, bem larga' : 'quadrada, 1:1'})</li>
-          <li>Formatos: <b>JPG, PNG ou WebP</b> · até <b>{spec.maxMb} MB</b></li>
-          <li>{kind === 'cover' ? 'Mostramos o centro da imagem. Deixe o que importa no meio.' : round ? 'Aparece em círculo. Deixe o rosto ou a marca no centro.' : 'Aparece em quadrado com cantos arredondados. Deixe a marca no centro.'}</li>
+          <li>{PROFILE_IMAGE_COPY.sizeHint(kind)}</li>
+          <li>{PROFILE_IMAGE_COPY.formatHint}</li>
+          <li>{PROFILE_IMAGE_COPY.cropHint(kind, round)}</li>
         </Specs>
 
         <Frame $kind={kind} $round={round} $src={shown}>
@@ -191,7 +190,7 @@ export function ProfileImageDialog({ kind, title, currentUrl, uploadPath, round 
         </Frame>
 
         {size && <Note>Imagem escolhida: {size.w} × {size.h} px.</Note>}
-        {small && <Note $warn>Essa imagem é pequena e pode ficar borrada. O ideal é {spec.width} × {spec.height} px.</Note>}
+        {small && <Note $warn>{PROFILE_IMAGE_COPY.tooSmall(kind)}</Note>}
         {error && <Note $warn role="alert">{error}</Note>}
 
         <input ref={inputRef} type="file" accept={ACCEPTED.join(',')} hidden onChange={pick} />
@@ -241,31 +240,24 @@ export function CoverEditButton({ onClick, onPhoto }: { onClick: () => void; onP
     <CoverActions>
       {onPhoto && (
         <CoverEditBtn type="button" onClick={onPhoto}>
-          <Camera size={16} aria-hidden="true" /> Alterar foto
+          <Camera size={16} aria-hidden="true" /> {PROFILE_IMAGE_COPY.changePhoto('politicians')}
         </CoverEditBtn>
       )}
       <CoverEditBtn type="button" onClick={onClick}>
-        <ImageSquare size={16} aria-hidden="true" /> Alterar capa
+        <ImageSquare size={16} aria-hidden="true" /> {PROFILE_IMAGE_COPY.changeCover}
       </CoverEditBtn>
     </CoverActions>
   )
 }
 
-type OrgKind = 'users' | 'politicians' | 'entities' | 'companies'
-const PHOTO_FIELD: Record<OrgKind, string> = { users: 'avatarUrl', politicians: 'avatarUrl', entities: 'logoUrl', companies: 'logoUrl' }
-const PHOTO_UPLOAD: Record<OrgKind, string> = {
-  users: '/storage/upload/avatar',
-  politicians: '/storage/upload/avatar',
-  entities: '/storage/upload/entity-logo',
-  companies: '/storage/upload/entity-logo',
-}
-export const COVER_UPLOAD = '/storage/upload/cover'
+type OrgKind = ProfileKind
+export const COVER_UPLOAD = profileImageTarget('users', 'cover').uploadPath
 
 /** Salva foto ou capa no perfil e atualiza a tela sem recarregar. */
 export function useSaveProfileImage(kind: OrgKind, id: string, queryKey: QueryKey) {
   const qc = useQueryClient()
   return async (image: ImageKind, url: string) => {
-    const field = image === 'cover' ? 'coverUrl' : PHOTO_FIELD[kind]
+    const { field } = profileImageTarget(kind, image)
     await api.patch(`/${kind}/${id}`, { [field]: url })
     qc.setQueryData(queryKey, (old: unknown) => (old && typeof old === 'object' ? { ...old, [field]: url } : old))
     if (kind === 'users' && field === 'avatarUrl') {
@@ -274,4 +266,4 @@ export function useSaveProfileImage(kind: OrgKind, id: string, queryKey: QueryKe
     }
   }
 }
-export const photoUploadPath = (kind: OrgKind) => PHOTO_UPLOAD[kind]
+export const photoUploadPath = (kind: OrgKind) => profileImageTarget(kind, 'photo').uploadPath

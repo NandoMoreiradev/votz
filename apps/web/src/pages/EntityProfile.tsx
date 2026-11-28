@@ -15,6 +15,7 @@ import { ProfileLoadError } from '../components/profile/ProfileLoadError'
 import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
 import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
+import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, ownerShortcuts } from '@votz/shared-types'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
 import { VolumeChart } from '../components/profile/VolumeChart'
@@ -686,9 +687,9 @@ export function EntityProfile() {
                       Painel de dados
                     </ReportCta>
                   )}
-                  {view.showOwnerShortcuts && (
+                  {ownerShortcuts('entities', view).includes('entity-sla') && (
                     <ReportCta to="/entidade/prazos" $variant="solid">
-                      Prazos SLA & Fila
+                      {OWNER_SHORTCUT_LABELS['entity-sla']}
                     </ReportCta>
                   )}
                   {view.showClaim && (
@@ -696,12 +697,12 @@ export function EntityProfile() {
                       to={`/reivindicar/entidade/${entity.id}`}
                       $variant="outline"
                     >
-                      Reivindicar perfil
+                      {CLAIM_COPY.button}
                     </ReportCta>
                   )}
                 </CtaRow>
                 {view.showSwitchPrompt && (
-                    <OrgContextPrompt orgName={entity.legalName} actionLabel="responder ou gerenciar" />
+                    <OrgContextPrompt orgName={entity.legalName} kind="entities" />
                   )}
               </HeaderInfo>
             </HeaderTop>

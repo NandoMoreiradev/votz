@@ -2,6 +2,8 @@ export const lightTheme = {
   mode: 'light' as 'light' | 'dark',
   colors: {
     primary: '#1A1A2E', badgeBg: '#1A1A2E', onAccent: '#FFFFFF',
+    // Fundo escuro translúcido para botões sobre fotos (ex.: "Alterar capa").
+    scrim: '#0D0D0D99',
     action: '#E63946', positive: '#187A39',
     // Andamento (azul) e alerta (âmbar), como no web; tons escuros o bastante para texto no claro.
     info: '#1D4ED8', warning: '#B45309',
@@ -19,6 +21,7 @@ export const darkTheme: typeof lightTheme = {
   mode: 'dark',
   colors: {
     primary: '#DCE3F0', badgeBg: '#23293A', onAccent: '#FFFFFF',
+    scrim: '#0D0D0DB3',
     action: '#F04D5A', positive: '#4ADE80',
     info: '#60A5FA', warning: '#FBBF24',
     background: '#0A0C10', surface: '#11141C', text: '#F3F4F6',

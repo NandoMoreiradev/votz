@@ -21,4 +21,5 @@ export * from './surveys';
 export * from './report-lifecycle';
 export * from './profile-view';
 export * from './account-settings';
+export * from './org-admin';
 //# sourceMappingURL=index.d.ts.map

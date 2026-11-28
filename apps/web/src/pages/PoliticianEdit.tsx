@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button'
 import { useAuthStore } from '../store/auth.store'
 import { usePolitician, useUpdatePolitician, useParties, type Party } from '../hooks/usePoliticians'
 import { api } from '../lib/api'
+import { POLITICIAN_EDIT_COPY as COPY, politicianEditError, politicianEditPayload, type PoliticianEditForm } from '@votz/shared-types'
 
 // ── Styled (mesma linguagem de MyProfile) ────────────────────────────────────
 
@@ -245,7 +246,7 @@ function PartySelector({
         value={search}
         onChange={(e) => { setSearch(e.target.value); setOpen(true) }}
         onFocus={() => setOpen(true)}
-        placeholder="Buscar partido..."
+        placeholder={COPY.partySearch}
       />
       {open && filtered.length > 0 && (
         <DropdownList>
@@ -293,6 +294,7 @@ export function PoliticianEdit() {
   const [termEnd, setTermEnd] = useState('')
   const [partyId, setPartyId] = useState('')
   const [website, setWebsite] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
 
   // Hydrate form when data arrives
   useEffect(() => {
@@ -318,9 +320,9 @@ export function PoliticianEdit() {
     onSuccess: ({ url }) => {
       setPendingAvatarUrl(url)
       setAvatarPreview(url)
-      setUploadStatus({ msg: 'Foto enviada.', error: false })
+      setUploadStatus({ msg: COPY.photoSent, error: false })
     },
-    onError: () => setUploadStatus({ msg: 'Falha ao enviar foto. Tente novamente.', error: true }),
+    onError: () => setUploadStatus({ msg: COPY.photoFailed, error: true }),
   })
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -340,17 +342,12 @@ export function PoliticianEdit() {
     e.preventDefault()
     if (!politician) return
 
-    const payload: Record<string, unknown> = {}
-    if (name.trim() && name.trim() !== politician.name) payload.name = name.trim()
-    if (office.trim() !== politician.office) payload.office = office.trim()
-    if (electoralZone.trim() !== politician.electoralZone) payload.electoralZone = electoralZone.trim()
-    if (state.trim() !== politician.state) payload.state = state.trim().toUpperCase()
-    if (city.trim() !== (politician.city ?? '')) payload.city = city.trim() || undefined
-    if (termStart && termStart !== politician.termStart.slice(0, 10)) payload.termStart = termStart
-    if (termEnd && termEnd !== politician.termEnd.slice(0, 10)) payload.termEnd = termEnd
-    if (partyId && partyId !== politician.party.id) payload.partyId = partyId
-    if (website.trim() !== (politician.website ?? '')) payload.website = website.trim() || undefined
-    if (pendingAvatarUrl) payload.avatarUrl = pendingAvatarUrl
+    // Mesmas regras do celular (packages/shared-types/src/org-admin.ts).
+    const form: PoliticianEditForm = { name, office, electoralZone, state, city, termStart, termEnd, partyId, website, avatarUrl: pendingAvatarUrl }
+    const problem = politicianEditError(form)
+    setFormError(problem)
+    if (problem) return
+    const payload = politicianEditPayload(politician, form)
 
     if (Object.keys(payload).length === 0) {
       navigate(`/politico/${id}`)
@@ -381,8 +378,8 @@ export function PoliticianEdit() {
           <BackLink to={`/politico/${id}`}>← Voltar</BackLink>
           <ForbiddenBox>
             {!politician
-              ? 'Político não encontrado.'
-              : 'Você não tem permissão para editar este perfil.'}
+              ? COPY.notFound
+              : COPY.forbidden}
           </ForbiddenBox>
         </Content>
       </Page>
@@ -394,7 +391,7 @@ export function PoliticianEdit() {
       <PageNavbar />
       <Content>
         <BackLink to={`/politico/${id}`}>← Voltar ao perfil</BackLink>
-        <PageTitle>Editar perfil</PageTitle>
+        <PageTitle>{COPY.title}</PageTitle>
 
         <Card>
           <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
@@ -431,7 +428,7 @@ export function PoliticianEdit() {
             <SectionTitle>Dados pessoais</SectionTitle>
 
             <Field>
-              <Label htmlFor="name">Nome completo</Label>
+              <Label htmlFor="name">{COPY.name}</Label>
               <Input
                 id="name"
                 value={name}
@@ -444,7 +441,7 @@ export function PoliticianEdit() {
 
             <TwoCol>
               <Field>
-                <Label htmlFor="office">Cargo</Label>
+                <Label htmlFor="office">{COPY.office}</Label>
                 <Input
                   id="office"
                   value={office}
@@ -454,7 +451,7 @@ export function PoliticianEdit() {
                 />
               </Field>
               <Field>
-                <Label htmlFor="electoralZone">Zona eleitoral</Label>
+                <Label htmlFor="electoralZone">{COPY.electoralZone}</Label>
                 <Input
                   id="electoralZone"
                   value={electoralZone}
@@ -469,7 +466,7 @@ export function PoliticianEdit() {
             <SectionTitle>Mandato</SectionTitle>
 
             <Field>
-              <Label>Partido</Label>
+              <Label>{COPY.party}</Label>
               <Hint>Digite a sigla ou nome para buscar.</Hint>
               {parties.length > 0 && (
                 <PartySelector
@@ -482,7 +479,7 @@ export function PoliticianEdit() {
 
             <TwoCol>
               <Field>
-                <Label htmlFor="termStart">Início do mandato</Label>
+                <Label htmlFor="termStart">{COPY.termStart}</Label>
                 <Input
                   id="termStart"
                   type="date"
@@ -491,7 +488,7 @@ export function PoliticianEdit() {
                 />
               </Field>
               <Field>
-                <Label htmlFor="termEnd">Fim do mandato</Label>
+                <Label htmlFor="termEnd">{COPY.termEnd}</Label>
                 <Input
                   id="termEnd"
                   type="date"
@@ -506,7 +503,7 @@ export function PoliticianEdit() {
 
             <TwoCol>
               <Field>
-                <Label htmlFor="city">Cidade</Label>
+                <Label htmlFor="city">{COPY.city}</Label>
                 <Input
                   id="city"
                   value={city}
@@ -516,7 +513,7 @@ export function PoliticianEdit() {
                 />
               </Field>
               <Field>
-                <Label htmlFor="state">Estado (UF)</Label>
+                <Label htmlFor="state">{COPY.state}</Label>
                 <Input
                   id="state"
                   value={state}
@@ -532,7 +529,7 @@ export function PoliticianEdit() {
             <SectionTitle>Online</SectionTitle>
 
             <Field>
-              <Label htmlFor="website">Site ou perfil oficial</Label>
+              <Label htmlFor="website">{COPY.website}</Label>
               <Input
                 id="website"
                 type="url"
@@ -542,8 +539,9 @@ export function PoliticianEdit() {
               />
             </Field>
 
+            {formError && <ErrorMsg role="alert">{formError}</ErrorMsg>}
             {updateMut.isError && (
-              <ErrorMsg>Erro ao salvar. Verifique os campos e tente novamente.</ErrorMsg>
+              <ErrorMsg>{COPY.saveFailed}</ErrorMsg>
             )}
 
             <Button
@@ -552,7 +550,7 @@ export function PoliticianEdit() {
               fullWidth
               disabled={updateMut.isPending || uploadMut.isPending}
             >
-              {updateMut.isPending ? 'Salvando...' : 'Salvar alterações'}
+              {updateMut.isPending ? COPY.saving : COPY.save}
             </Button>
           </form>
         </Card>

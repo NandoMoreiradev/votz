@@ -22,7 +22,8 @@ import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
 import KeyRound from 'lucide-react-native/icons/key-round'
 import Bell from 'lucide-react-native/icons/bell'
-import { MANDATOMETER_COPY, ORG_PROFILE_COPY, PROFILE_TAB_LABELS, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
+import Camera from 'lucide-react-native/icons/camera'
+import { CLAIM_COPY, MANDATOMETER_COPY, ORG_PROFILE_COPY, ORG_SWITCH_COPY, OWNER_SHORTCUT_LABELS, PROFILE_IMAGE_COPY, PROFILE_TAB_LABELS, ownerShortcuts, type OwnerShortcutId, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
 import { ActionSheet, type SheetItem } from '../components/action-sheet'
@@ -37,6 +38,7 @@ import { BranchesSection, CompanyHeader, EntityHeader, OrgPerformanceSection, Pr
 import { ChoiceChips } from '../components/report-lifecycle'
 import { DebateRow } from './debates-screen'
 import { usePropostas, type PublicProposta } from '../hooks/use-politician-tools'
+import { useProfileImageChange } from '../hooks/use-profile-admin'
 import { usePoliticianDebates } from '../hooks/use-profile-accountability'
 import type { CompanyDetail, EntityDetail, PoliticianDetail } from '../lib/profile-types'
 import { useDetail, useFollowing, useProfilePosts, useProfileReports, useToggleFollow } from '../hooks/use-content'
@@ -49,6 +51,19 @@ import { useContextNotesEnabled } from '../hooks/use-context-notes'
 import { useSurveysEnabled } from '../hooks/use-surveys'
 import { useAppTheme } from '../theme-context'
 import type { Debate, PostDto, ProfileKind, PublicProfile, ReportSummary } from '../lib/types'
+
+/** Onde o dono edita cada tipo de perfil (no web: /perfil, /politico/:id/editar, /entidade/:id/editar, /empresa/:id/editar). */
+const EDIT_HREF: Record<ProfileKind, Href> = {
+  users: '/edit-profile',
+  politicians: '/politico-editar' as Href,
+  entities: '/entidade-editar' as Href,
+  companies: '/empresa-editar' as Href,
+}
+/** Atalhos de quem administra a página (mesma lista do web, sem o Painel de dados). */
+const SHORTCUT_HREF: Record<OwnerShortcutId, Href> = {
+  'new-proposal': '/proposta-nova' as Href,
+  'entity-sla': '/entidade-prazos' as Href,
+}
 
 const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
   { value: 'SYSTEM', label: 'Automático (sistema)' },
@@ -75,8 +90,9 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
     { kind, id, verified: profile.data?.verified, status: profile.data?.status },
     { userId: user?.id ?? null, activeContext, orgs: myProfiles.data?.orgs, messagingEnabled: !!capabilities.data?.messagingEnabled },
   )
-  // Edição do perfil institucional de político e entidade entra no celular na etapa 7.
-  const editHref: Href | null = kind === 'users' ? '/edit-profile' : kind === 'companies' ? ('/empresa-editar' as Href) : null
+  const editHref = EDIT_HREF[kind]
+  const imageChange = useProfileImageChange(kind, id)
+  const shortcuts = ownerShortcuts(kind, view)
   const posts = useProfilePosts(kind, id)
   // Filtros da lista de relatos (situação e período), os mesmos do web para cada tipo de perfil.
   const filters = reportFilters(kind)
@@ -196,9 +212,23 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         <Button title="Trocar" secondary onPress={() => setContextSheetOpen(true)} />
       </View>
     )}
-    {profileData.coverUrl
-      ? <Image source={profileData.coverUrl} recyclingKey={profileData.coverUrl} accessibilityLabel="Capa do perfil" style={{ width: '100%', aspectRatio: 3, backgroundColor: colors.badgeBg }} contentFit="cover" />
-      : <View style={{ height: 92, backgroundColor: colors.badgeBg, overflow: 'hidden' }}><View style={{ width: '35%', height: 3, backgroundColor: colors.action, position: 'absolute', bottom: 0 }} /><Image source={require('../../assets/votz-foreground.png')} style={{ position: 'absolute', right: 6, top: -30, width: 180, height: 180, opacity: 0.22 }} contentFit="contain" /></View>}
+    <View>
+      {profileData.coverUrl
+        ? <Image source={profileData.coverUrl} recyclingKey={profileData.coverUrl} accessibilityLabel="Capa do perfil" style={{ width: '100%', aspectRatio: 3, backgroundColor: colors.badgeBg }} contentFit="cover" />
+        : <View style={{ height: 92, backgroundColor: colors.badgeBg, overflow: 'hidden' }}><View style={{ width: '35%', height: 3, backgroundColor: colors.action, position: 'absolute', bottom: 0 }} /><Image source={require('../../assets/votz-foreground.png')} style={{ position: 'absolute', right: 6, top: -30, width: 180, height: 180, opacity: 0.22 }} contentFit="contain" /></View>}
+      {/* Dono da página troca capa e foto/logomarca ali mesmo, como no web. */}
+      {view.showImageEdit && kind !== 'users' && <View style={{ position: 'absolute', top: 8, right: 8, flexDirection: 'row', gap: 6 }}>
+        {(['photo', 'cover'] as const).map((image) => {
+          const label = image === 'cover' ? PROFILE_IMAGE_COPY.changeCover : PROFILE_IMAGE_COPY.changePhoto(kind)
+          const sending = imageChange.isPending && imageChange.variables === image
+          return <Pressable key={image} accessibilityRole="button" accessibilityLabel={label} disabled={imageChange.isPending} onPress={() => imageChange.mutate(image)}
+            style={{ minHeight: 34, paddingHorizontal: 11, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.scrim, opacity: imageChange.isPending && !sending ? 0.5 : 1 }}>
+            <Camera size={14} color={colors.onAccent} />
+            <Text style={{ color: colors.onAccent, fontFamily: theme.fonts.medium, fontSize: 12 }}>{sending ? PROFILE_IMAGE_COPY.sending : label}</Text>
+          </Pressable>
+        })}
+      </View>}
+    </View>
     <View style={{ paddingHorizontal: 16, paddingBottom: 18, backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ marginTop: -36, borderWidth: 4, borderColor: colors.surface, borderRadius: 44, backgroundColor: colors.surface }}>
@@ -206,7 +236,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         </View>
         <View style={{ paddingTop: 12, flexShrink: 1, alignItems: 'flex-end' }}>
           {view.isManager
-            ? editHref && <Button title="Editar perfil" secondary onPress={() => router.push(editHref)} />
+            ? <Button title="Editar perfil" secondary onPress={() => router.push(editHref)} />
             : view.showFollow && <Button title={following.data?.following ? 'Seguindo' : 'Seguir'} secondary={!!following.data?.following} loading={toggle.isPending || following.isLoading} disabled={!!user && following.isError} onPress={() => user ? toggle.mutate() : router.push('/login')} />}
         </View>
       </View>
@@ -247,6 +277,15 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         </View>
       )}
       {!!view.report.disabledReason && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{view.report.disabledReason}</Text>}
+      {(shortcuts.length > 0 || view.showClaim) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+        {shortcuts.map((shortcut) => <Button key={shortcut} title={OWNER_SHORTCUT_LABELS[shortcut]} secondary style={{ flex: 1, minWidth: 150 }} onPress={() => router.push(SHORTCUT_HREF[shortcut])} />)}
+        {view.showClaim && (kind === 'politicians' || kind === 'entities') && <Button title={CLAIM_COPY.button} secondary style={{ flex: 1, minWidth: 150 }} onPress={() => router.push({ pathname: '/reivindicar' as never, params: { kind, id } })} />}
+      </View>}
+      {view.showSwitchPrompt && <View style={{ marginTop: 12, padding: 12, borderRadius: theme.radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.soft, gap: 10 }}>
+        <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>{ORG_SWITCH_COPY.prompt(kind, name)}</Text>
+        <Button title={ORG_SWITCH_COPY.button} secondary onPress={() => setContextSheetOpen(true)} />
+      </View>}
+      <ErrorText message={imageChange.isError ? errorMessage(imageChange.error) : undefined} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, { count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }, { count: orgStats?.total ?? politician?.mandatometer?.total ?? reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' && !entity && !company ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
       <ErrorText message={toggle.isError ? errorMessage(toggle.error) : logout.isError ? errorMessage(logout.error) : undefined} />
       {following.isError && <Button secondary title="Consultar acompanhamento" onPress={() => { void following.refetch() }} />}
