@@ -11,6 +11,13 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Ignorar major updates automáticos (migrações de NestJS, Prisma, Express, Vite etc. são feitas em PRs dedicados)
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # @nestjs/common v10 exige class-validator ^0.13 || ^0.14 (0.15 quebra hoisting do ValidationPipe)
+      - dependency-name: "class-validator"
+        versions: [">= 0.15.0"]
     labels:
       - "dependencies"
       - "security"
