@@ -1,6 +1,14 @@
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { UserAccountPreferencesView } from '@votz/shared-types'
+import {
+  CIVIC_PRIVACY_OPTIONS as CIVIC_PRIVACY,
+  NOTIFICATION_CHANNEL_OPTIONS as CHANNELS,
+  NOTIFICATION_EVENT_OPTIONS as EVENTS,
+  NOTIFICATION_SETTINGS_COPY as COPY,
+  QUIET_HOURS_DEFAULT_END,
+  quietHoursPatch,
+  type UserAccountPreferencesView,
+} from '@votz/shared-types'
 import { api } from '../../lib/api'
 import { useAuthStore } from '../../store/auth.store'
 
@@ -54,33 +62,8 @@ const Select = styled.select`
   font-size: 0.875rem;
 `
 
-type BoolKey = {
-  [K in keyof UserAccountPreferencesView]: UserAccountPreferencesView[K] extends boolean ? K : never
-}[keyof UserAccountPreferencesView]
-
-const CHANNELS: { key: BoolKey; title: string; hint: string }[] = [
-  { key: 'inAppEnabled', title: 'Notificações no app', hint: 'Avisos no sino dentro do Votz.' },
-  { key: 'emailEnabled', title: 'Notificações por e-mail', hint: 'Alertas importantes enviados para o seu e-mail.' },
-  { key: 'pushEnabled', title: 'Notificações push no celular', hint: 'Alertas no aparelho quando o app estiver instalado.' },
-]
-
-const EVENTS: { key: BoolKey; title: string; hint: string }[] = [
-  { key: 'reportUpdates', title: 'Atualizações nos seus relatos', hint: 'Mudanças de status, avocação ou contestação.' },
-  { key: 'officialResponses', title: 'Respostas oficiais', hint: 'Quando uma entidade, político ou empresa responder.' },
-  { key: 'reportComments', title: 'Comentários e apoios', hint: 'Interações da comunidade nos seus relatos.' },
-  { key: 'localSurges', title: 'Surtos na sua cidade', hint: 'Problemas em escala detectados na sua região.' },
-  { key: 'officialSurveys', title: 'Novas Pesquisas Votz', hint: 'Convites para pesquisas oficiais da sua região.' },
-  { key: 'mentions', title: 'Menções (@você)', hint: 'Quando alguém mencionar seu perfil.' },
-  { key: 'weeklyDigest', title: 'Resumo semanal', hint: 'Um compilado por e-mail das novidades da sua cidade.' },
-]
-
-const CIVIC_PRIVACY: { key: BoolKey; title: string; hint: string }[] = [
-  { key: 'defaultAnonymousReports', title: 'Sugerir relato anônimo por padrão', hint: 'Ao abrir um novo relato, marcar a opção anônima automaticamente.' },
-  { key: 'publicActivityVisible', title: 'Mostrar atividades no perfil público', hint: 'Exibir seus relatos públicos e interações para visitantes.' },
-  { key: 'acceptPressContact', title: 'Aceitar pedidos de contato da imprensa', hint: 'Permite que jornalistas verificados peçam para conversar sobre seus relatos.' },
-]
-
 export function NotificationsPrivacySection() {
+  const theme = useTheme()
   const user = useAuthStore((s) => s.user)
   const qc = useQueryClient()
 
@@ -106,14 +89,14 @@ export function NotificationsPrivacySection() {
 
   const prefs = query.data
   if (query.isLoading || !prefs) {
-    return <Card>Carregando preferências…</Card>
+    return <Card>{COPY.loading}</Card>
   }
 
   return (
     <>
       <Card>
-        <Title>Canais de notificação</Title>
-        <Desc>Escolha onde deseja receber avisos do Votz.</Desc>
+        <Title>{COPY.channelsTitle}</Title>
+        <Desc>{COPY.channelsDesc}</Desc>
         {CHANNELS.map((item) => (
           <Row key={item.key}>
             <RowText>
@@ -130,8 +113,8 @@ export function NotificationsPrivacySection() {
       </Card>
 
       <Card>
-        <Title>Tipos de alerta e horário de silêncio</Title>
-        <Desc>Defina o que importa para você e evite notificações de madrugada.</Desc>
+        <Title>{COPY.eventsTitle}</Title>
+        <Desc>{COPY.eventsDesc}</Desc>
         {EVENTS.map((item) => (
           <Row key={item.key}>
             <RowText>
@@ -146,29 +129,26 @@ export function NotificationsPrivacySection() {
           </Row>
         ))}
 
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: '1px solid #E5E5E5', marginTop: 6 }}>
-          <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Não perturbe:</span>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', paddingTop: 14, borderTop: `1px solid ${theme.colors.border}`, marginTop: 6 }}>
+          <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>{COPY.quietLabel}</span>
           <Select
             value={prefs.quietHoursStart === null ? '' : String(prefs.quietHoursStart)}
             onChange={(e) =>
-              mut.mutate({
-                quietHoursStart: e.target.value === '' ? null : Number(e.target.value),
-                quietHoursEnd: e.target.value === '' ? null : prefs.quietHoursEnd ?? 7,
-              })
+              mut.mutate(quietHoursPatch(e.target.value === '' ? null : Number(e.target.value), prefs.quietHoursEnd))
             }
           >
-            <option value="">Desligado</option>
+            <option value="">{COPY.quietOff}</option>
             {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>Das {String(h).padStart(2, '0')}h</option>
+              <option key={h} value={h}>{COPY.quietFrom(h)}</option>
             ))}
           </Select>
           {prefs.quietHoursStart !== null && (
             <Select
-              value={prefs.quietHoursEnd === null ? '7' : String(prefs.quietHoursEnd)}
+              value={String(prefs.quietHoursEnd ?? QUIET_HOURS_DEFAULT_END)}
               onChange={(e) => mut.mutate({ quietHoursEnd: Number(e.target.value) })}
             >
               {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>até {String(h).padStart(2, '0')}h</option>
+                <option key={h} value={h}>{COPY.quietUntil(h)}</option>
               ))}
             </Select>
           )}
@@ -176,8 +156,8 @@ export function NotificationsPrivacySection() {
       </Card>
 
       <Card>
-        <Title>Privacidade cívica</Title>
-        <Desc>Preferências padrão de exposição e contato para a sua conta cidadã.</Desc>
+        <Title>{COPY.civicTitle}</Title>
+        <Desc>{COPY.civicDesc}</Desc>
         {CIVIC_PRIVACY.map((item) => (
           <Row key={item.key}>
             <RowText>

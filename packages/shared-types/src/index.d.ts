@@ -20,4 +20,5 @@ export * from './context-notes';
 export * from './surveys';
 export * from './report-lifecycle';
 export * from './profile-view';
+export * from './account-settings';
 //# sourceMappingURL=index.d.ts.map
