@@ -204,10 +204,13 @@ export function useProfilePosts(kind: ProfileKind, id: string) {
     getNextPageParam: (last) => last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined,
   })
 }
-export function useProfileReports(kind: ProfileKind, id: string) {
+/** Relatos de um perfil. `status` e `from` são os filtros da lista (iguais aos do web). */
+export function useProfileReports(kind: ProfileKind, id: string, filters: { status?: string; from?: string } = {}) {
+  const { status, from } = filters
+  const extra = `${status ? `&status=${encodeURIComponent(status)}` : ''}${from ? `&from=${encodeURIComponent(from)}` : ''}`
   return useInfiniteQuery({
-    queryKey: ['profile-reports', kind, id], initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) => api<Page<ReportSummary>>(`/${kind}/${id}/reports?page=${pageParam}&limit=15`, { signal }),
+    queryKey: ['profile-reports', kind, id, status ?? '', from ?? ''], initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => api<Page<ReportSummary>>(`/${kind}/${id}/reports?page=${pageParam}&limit=15${extra}`, { signal }),
     getNextPageParam: (last) => last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined,
   })
 }

@@ -20,28 +20,28 @@ import Clock from 'lucide-react-native/icons/clock'
 import Megaphone from 'lucide-react-native/icons/megaphone'
 import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
-import { MANDATOMETER_COPY, PROFILE_TAB_LABELS, PROPOSTA_STATUS_FILTERS, THEME_PREFERENCE_LABELS, profileView, type ProfileTab, type ThemePreference } from '@votz/shared-types'
+import { MANDATOMETER_COPY, ORG_PROFILE_COPY, PROFILE_TAB_LABELS, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
 import { ActionSheet, type SheetItem } from '../components/action-sheet'
 import { ChoiceSheet } from '../components/choice-sheet'
 import { ConfirmModal } from '../components/confirm-modal'
 import { OrgContextSheet } from '../components/org-context-sheet'
-import { PostCard, statusLabels } from '../components/content-row'
+import { PostCard } from '../components/content-row'
 import { FloatingCompose } from '../components/floating-compose'
 import { MandateHeader, MandatometerSection, PartySection, PropostaRow } from '../components/profile/politician-sections'
 import { MonthlyVolume, TopCategories } from '../components/profile/accountability'
+import { BranchesSection, CompanyHeader, EntityHeader, OrgPerformanceSection, ProfileReportRow, SlaSection, VotzScoreSection } from '../components/profile/org-sections'
 import { ChoiceChips } from '../components/report-lifecycle'
 import { DebateRow } from './debates-screen'
 import { usePropostas, type PublicProposta } from '../hooks/use-politician-tools'
 import { usePoliticianDebates } from '../hooks/use-profile-accountability'
-import type { PoliticianDetail } from '../lib/profile-types'
+import type { CompanyDetail, EntityDetail, PoliticianDetail } from '../lib/profile-types'
 import { useDetail, useFollowing, useProfilePosts, useProfileReports, useToggleFollow } from '../hooks/use-content'
 import { useConversationAction, useConversationCapabilities } from '../hooks/use-conversations'
 import { useMyProfiles } from '../hooks/use-org-context'
 import { KIND_BY_ORG, ORG_BY_KIND } from '../hooks/use-page-inbox'
 import { errorMessage } from '../lib/api'
-import { SECTOR_LABELS, formatCount, relativeTime } from '../lib/format'
 import { useSession } from '../lib/session'
 import { useContextNotesEnabled } from '../hooks/use-context-notes'
 import { useSurveysEnabled } from '../hooks/use-surveys'
@@ -76,7 +76,11 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
   // Edição do perfil institucional de político e entidade entra no celular na etapa 7.
   const editHref: Href | null = kind === 'users' ? '/edit-profile' : kind === 'companies' ? ('/empresa-editar' as Href) : null
   const posts = useProfilePosts(kind, id)
-  const reports = useProfileReports(kind, id)
+  // Filtros da lista de relatos (situação e período), os mesmos do web para cada tipo de perfil.
+  const filters = reportFilters(kind)
+  const [reportStatus, setReportStatus] = useState('')
+  const [periodDays, setPeriodDays] = useState(0)
+  const reports = useProfileReports(kind, id, { status: reportStatus || undefined, from: periodToFrom(periodDays) })
   const following = useFollowing(kind, id, !!user && view.showFollow)
   const toggle = useToggleFollow(kind, id)
   const startChat = useConversationAction()
@@ -85,6 +89,9 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
   const visibleTabs = view.tabs
   const [tab, setTab] = useState<ProfileTab>(visibleTabs[0] ?? 'posts')
   const politician = kind === 'politicians' ? (profile.data as PoliticianDetail | undefined) : undefined
+  const entity = kind === 'entities' ? (profile.data as EntityDetail | undefined) : undefined
+  const company = kind === 'companies' ? (profile.data as CompanyDetail | undefined) : undefined
+  const orgStats = entity?.stats ?? company?.stats
   const [propostaStatus, setPropostaStatus] = useState('')
   const propostas = usePropostas({ politicoId: id, status: propostaStatus || undefined }, kind === 'politicians' && tab === 'propostas')
   const debates = usePoliticianDebates(id, kind === 'politicians' && tab === 'debates')
@@ -95,7 +102,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
   const data: Row[] = tab === 'posts' ? posts.data?.pages.flatMap((page) => page.data) || []
     : tab === 'reports' ? reports.data?.pages.flatMap((page) => page.data) || []
       : tab === 'propostas' ? propostas.data?.data ?? [] : debates.data?.data ?? []
-  const emptyTitle = tab === 'posts' ? 'Nenhuma publicação ainda' : tab === 'reports' ? 'Nenhum relato por aqui'
+  const emptyTitle = tab === 'posts' ? 'Nenhuma publicação ainda' : tab === 'reports' ? ORG_PROFILE_COPY.emptyReports(kind, !!reportStatus || !!periodDays)
     : tab === 'propostas' ? (propostaStatus ? MANDATOMETER_COPY.emptyPropostasFiltered : MANDATOMETER_COPY.emptyPropostas) : MANDATOMETER_COPY.emptyDebates
   const profileData = profile.data
 
@@ -201,8 +208,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}><Text style={{ fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28, color: colors.primary, flexShrink: 1 }}>{name}</Text>{profileData.verified && <BadgeCheck size={18} color={colors.action} />}</View>
       {!!profileData.username && <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>@{profileData.username}</Text>}
-      {kind === 'companies' && !!profileData.sector && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{SECTOR_LABELS[profileData.sector] ?? profileData.sector}</Text>}
-      {politician ? <MandateHeader politician={politician} /> : !!profileData.office && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{profileData.office}</Text>}
+      {politician ? <MandateHeader politician={politician} /> : entity ? <EntityHeader entity={entity} /> : company ? <CompanyHeader company={company} /> : !!profileData.office && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{profileData.office}</Text>}
       {!!(profileData.bio || profileData.description) && <Text style={[styles.text, { color: colors.text, marginTop: 10 }]}>{profileData.bio || profileData.description}</Text>}
       {own && !profileData.bio && <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} style={{ paddingVertical: 8 }}><Text style={{ color: colors.muted, fontSize: 13 }}>Conte à comunidade um pouco sobre você.</Text></Pressable>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginTop: 10 }}>{!!profileData.city && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><MapPin size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>{[profileData.city, profileData.state].filter(Boolean).join(', ')}</Text></View>}{!!profileData.createdAt && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><CalendarDays size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>Desde {new Date(profileData.createdAt).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}</Text></View>}</View>
@@ -237,7 +243,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         </View>
       )}
       {!!view.report.disabledReason && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{view.report.disabledReason}</Text>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, { count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }, { count: reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, { count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }, { count: orgStats?.total ?? politician?.mandatometer?.total ?? reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' && !entity && !company ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
       <ErrorText message={toggle.isError ? errorMessage(toggle.error) : logout.isError ? errorMessage(logout.error) : undefined} />
       {following.isError && <Button secondary title="Consultar acompanhamento" onPress={() => { void following.refetch() }} />}
     </View>
@@ -247,16 +253,34 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       <MonthlyVolume data={politician.monthlyVolume} title={MANDATOMETER_COPY.volumeTitle} />
       <TopCategories data={politician.mandatometer?.byCategory ?? []} title={MANDATOMETER_COPY.topCategoriesTitle} />
     </>}
+    {entity && <>
+      <OrgPerformanceSection name={name} stats={entity.stats} entity={entity} />
+      <VotzScoreSection kind="entities" score={entity.votzScore} />
+      <MonthlyVolume data={entity.monthlyVolume} title={ORG_PROFILE_COPY.volumeTitle} />
+      <TopCategories data={entity.stats?.byCategory ?? []} title={ORG_PROFILE_COPY.topCategoriesTitle} />
+      <SlaSection entitySla={entity.slaHours} />
+    </>}
+    {company && <>
+      <OrgPerformanceSection name={name} stats={company.stats} />
+      <BranchesSection branches={company.branches ?? []} />
+      <VotzScoreSection kind="companies" score={company.votzScore} />
+      <TopCategories data={company.stats?.byCategory ?? []} title={ORG_PROFILE_COPY.topCategoriesTitle} />
+      {typeof company.slaHours === 'number' && <SlaSection companySla={company.slaHours} />}
+    </>}
     <TabStrip tabs={visibleTabs.map((value) => ({ value, label: value === 'reports' && kind !== 'users' ? 'Relatos recebidos' : PROFILE_TAB_LABELS[value] }))} value={tab} onChange={setTab} />
     {tab === 'propostas' && <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}>
       <ChoiceChips options={PROPOSTA_STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))} value={propostaStatus} onChange={setPropostaStatus} />
+    </View>}
+    {tab === 'reports' && filters.status.length > 0 && <View style={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}>
+      <ChoiceChips options={filters.status.map((f) => ({ value: f.value, label: f.label }))} value={reportStatus} onChange={setReportStatus} />
+      {filters.period && <ChoiceChips options={REPORT_PERIOD_FILTERS.map((p) => ({ value: String(p.days), label: p.label }))} value={String(periodDays)} onChange={(v) => setPeriodDays(Number(v))} />}
     </View>}
   </>
 
   return <Screen tabs={tabs}><Toolbar title={tabs ? 'Meu perfil' : name} back={!tabs} right={own ? <IconButton label="Opções da conta" onPress={() => setAccountSheetOpen(true)}><MoreHorizontal size={23} color={colors.primary} /></IconButton> : undefined} />
     {!profileData ? <State loading={profile.isPending} title={profile.isPending ? 'Abrindo perfil…' : 'Não foi possível abrir'} description={profile.isError ? errorMessage(profile.error) : undefined} retry={() => { void profile.refetch() }} /> : <View style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList style={{ backgroundColor: colors.background }} data={data} keyExtractor={(item) => item.id} contentContainerStyle={{ paddingBottom: 84 }} ListHeaderComponent={header}
-        renderItem={({ item }) => tab === 'posts' ? <PostCard post={item as PostDto} /> : tab === 'propostas' ? <PropostaRow proposta={item as PublicProposta} /> : tab === 'debates' ? <DebateRow debate={item as Debate} /> : <Pressable accessibilityRole="button" accessibilityLabel={`Abrir relato: ${(item as ReportSummary).title}`} onPress={() => router.push({ pathname: '/report/[id]', params: { id: item.id } })} style={{ paddingHorizontal: 16, paddingVertical: 16, gap: 5, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}><Text style={{ fontSize: 11, color: colors.muted }}>{statusLabels[(item as ReportSummary).status]} · {relativeTime((item as ReportSummary).createdAt)}</Text><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{(item as ReportSummary).title}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{formatCount((item as ReportSummary)._count.votes, 'apoio', 'apoios')}</Text></Pressable>}
+        renderItem={({ item }) => tab === 'posts' ? <PostCard post={item as PostDto} /> : tab === 'propostas' ? <PropostaRow proposta={item as PublicProposta} /> : tab === 'debates' ? <DebateRow debate={item as Debate} /> : <ProfileReportRow report={item as ReportSummary} />}
         refreshing={current.isRefetching && !paged.isFetchingNextPage} onRefresh={() => { void profile.refetch(); void current.refetch() }}
         onEndReached={() => { if ((tab === 'posts' || tab === 'reports') && paged.hasNextPage && !paged.isFetching && !paged.isFetchNextPageError) void paged.fetchNextPage() }} onEndReachedThreshold={0.3}
         ListEmptyComponent={<State loading={current.isPending} title={current.isPending ? 'Carregando…' : current.isError ? 'Não foi possível carregar' : emptyTitle} retry={current.isError ? () => { void current.refetch() } : undefined} />}

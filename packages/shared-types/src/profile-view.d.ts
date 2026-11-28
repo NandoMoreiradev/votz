@@ -105,7 +105,11 @@ export declare const REPORT_PERIOD_FILTERS: readonly [{
     readonly label: "1 ano";
     readonly days: 365;
 }];
-/** Início do período para o filtro de relatos (`from` da API); 0 = sem filtro. */
+/**
+ * Início do período para o filtro de relatos (`from` da API); 0 = sem filtro.
+ * Arredonda para o começo do dia (UTC): assim o valor não muda a cada desenho da tela e a
+ * consulta não é refeita sem parar (o `from` faz parte da chave do cache).
+ */
 export declare function periodToFrom(days: number, now?: number): string | undefined;
 export declare const PROPOSTA_STATUS_FILTERS: readonly [{
     readonly label: "Todas";
@@ -211,5 +215,77 @@ export declare const TRANSPARENCY_COPY: {
     readonly firstResponse: "1ª resposta (p50)";
     readonly responseRate: "Taxa de resposta";
     readonly sample: (size: number | null, version: string) => string;
+};
+/** Filtros de situação dos relatos recebidos por entidade e empresa (incluem Contestados, como no web). */
+export declare const ORG_REPORT_STATUS_FILTERS: readonly [{
+    readonly label: "Todos";
+    readonly value: "";
+}, {
+    readonly label: "Abertos";
+    readonly value: "OPEN";
+}, {
+    readonly label: "Em andamento";
+    readonly value: "IN_PROGRESS";
+}, {
+    readonly label: "Resolvidos";
+    readonly value: "RESOLVED";
+}, {
+    readonly label: "Contestados";
+    readonly value: "DISPUTED";
+}];
+/** Filtros da lista de relatos de cada tipo de perfil. A API de empresa ainda não filtra por período. */
+export declare function reportFilters(kind: ProfileKind): {
+    status: readonly {
+        label: string;
+        value: string;
+    }[];
+    period: boolean;
+};
+export declare const ENTITY_TYPE_LABELS: Record<string, string>;
+export declare const COMPANY_SECTOR_LABELS: Record<string, string>;
+export declare const COMPANY_SIZE_LABELS: Record<string, string>;
+/** CNPJ com pontuação (00.000.000/0000-00); devolve null quando não há CNPJ. */
+export declare function formatCnpj(cnpj: string | null | undefined): string | null;
+export interface OrgReportStats {
+    total: number;
+    resolved: number;
+    byStatus?: Record<string, number>;
+}
+/** Quadro "Desempenho" de entidade e empresa: total, em aberto, em andamento e resolvidos (com %). */
+export declare function orgPerformanceTiles(stats: OrgReportStats | null | undefined): {
+    key: string;
+    label: string;
+    value: number;
+    tone: ProfileTone;
+    pct?: number;
+}[];
+/** Cor do Votz Score: 70 ou mais é bom, de 40 a 69 é regular, abaixo de 40 é ruim. */
+export declare function votzScoreTone(score: number): ProfileTone;
+/** Frase que explica o Votz Score ao cidadão. */
+export declare function votzScoreText(kind: 'entities' | 'companies', score: number): string;
+/** Prazos de resposta por categoria (entidade), na ordem em que a entidade configurou. */
+export declare function slaRows(slaHours: Record<string, number> | null | undefined): {
+    category: string;
+    label: string;
+    hours: number;
+}[];
+/** Pressão do relato: barra de 0 a 200 pontos, vermelha a partir de 120 e amarela a partir de 60. */
+export declare const PRESSURE_MAX = 200;
+export declare function pressureTone(score: number): ProfileTone;
+export declare function pressurePct(score: number): number;
+export declare const ORG_PROFILE_COPY: {
+    readonly performanceTitle: "Desempenho";
+    readonly performanceSubtitle: (name: string) => string;
+    readonly scoreTitle: "Votz Score";
+    readonly volumeTitle: "Volume mensal";
+    readonly topCategoriesTitle: "Mais reclamados";
+    readonly entitySlaTitle: "Prazo de resposta";
+    readonly companySlaTitle: "SLA de resposta";
+    readonly companySlaMax: (hours: number) => string;
+    readonly branchesTitle: "Unidades";
+    readonly verifiedFemale: "✓ Verificada";
+    readonly pressure: "Pressão";
+    readonly pressurePoints: (score: number) => string;
+    readonly emptyReports: (kind: ProfileKind, filtered: boolean) => "Nenhum relato direcionado a este político ainda." | "Nenhum relato com este status." | "Nenhum relato direcionado a esta entidade ainda." | "Nenhum relato direcionado a esta empresa ainda." | "Nenhum relato por aqui";
 };
 //# sourceMappingURL=profile-view.d.ts.map

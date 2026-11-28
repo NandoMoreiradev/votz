@@ -95,7 +95,7 @@ export interface SimilarReport {
 }
 export type RecipientKind = 'ENTITY' | 'POLITICIAN' | 'COMPANY'
 export interface Recipient { type: RecipientKind; id: string; name: string }
-export type ReportSummary = Pick<Report, 'id' | 'title' | 'status' | 'city' | 'createdAt' | '_count'>
+export type ReportSummary = Pick<Report, 'id' | 'title' | 'status' | 'city' | 'createdAt' | '_count'> & Partial<Pick<Report, 'category' | 'state' | 'pressureScore'>>
 export type ProfileKind = 'users' | 'politicians' | 'entities' | 'companies'
 export interface PublicProfile {
   id: string; name?: string; legalName?: string; tradeName?: string; sector?: string; avatarUrl?: string | null

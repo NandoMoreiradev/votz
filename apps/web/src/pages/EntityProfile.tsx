@@ -18,7 +18,18 @@ import { VolumeChart } from '../components/profile/VolumeChart'
 import { MetricsBar } from '../components/profile/MetricsBar'
 import { TrustBadge } from '../components/profile/TrustBadge'
 import { PublicTransparencyCard } from '../components/analytics/PublicTransparencyCard'
-import { EntityType, ReportStatus } from '@votz/shared-types'
+import {
+  ENTITY_TYPE_LABELS,
+  ORG_PROFILE_COPY,
+  ORG_REPORT_STATUS_FILTERS as STATUS_TABS,
+  REPORT_PERIOD_FILTERS as PERIOD_OPTIONS,
+  ReportStatus,
+  formatCnpj,
+  getCategoryLabel,
+  periodToFrom,
+  slaRows,
+  votzScoreText,
+} from '@votz/shared-types'
 import { CategoryStat } from '../types/api'
 
 // ── Layout ──────────────────────────────────────────────────────────────────
@@ -533,53 +544,14 @@ function timeAgo(iso: string) {
   return `${Math.floor(d / 30)}m`
 }
 
-function formatCnpj(cnpj: string | null): string | null {
-  if (!cnpj) return null
-  const d = cnpj.replace(/\D/g, '')
-  return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
-}
 
-const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
-  CITY_HALL: 'Prefeitura', HOSPITAL: 'Hospital', CONCESSIONAIRE: 'Concessionária',
-  AUTARCHY: 'Autarquia', SECRETARIAT: 'Secretaria', OTHER: 'Órgão público',
-}
 
-const CAT_LABELS: Record<string, string> = {
-  HEALTH: 'Saúde', MOBILITY: 'Mobilidade', SAFETY: 'Segurança', EDUCATION: 'Educação',
-  SANITATION: 'Saneamento', HOUSING: 'Habitação', ENVIRONMENT: 'Meio Ambiente',
-  INFRASTRUCTURE: 'Infraestrutura', URBAN_SERVICES: 'Serviços Urbanos',
-  CORRUPTION: 'Corrupção', ACCESSIBILITY: 'Acessibilidade', SOCIAL_WELFARE: 'Assistência Social', OTHER: 'Outro',
-}
 
-const SLA_CAT_LABELS: Record<string, string> = {
-  HEALTH: 'Saúde', MOBILITY: 'Mobilidade', SAFETY: 'Segurança',
-  EDUCATION: 'Educação', SANITATION: 'Saneamento', HOUSING: 'Habitação', OTHER: 'Outros',
-}
 
-const STATUS_TABS = [
-  { label: 'Todos', value: '' },
-  { label: 'Abertos', value: ReportStatus.OPEN },
-  { label: 'Em andamento', value: ReportStatus.IN_PROGRESS },
-  { label: 'Resolvidos', value: ReportStatus.RESOLVED },
-  { label: 'Contestados', value: ReportStatus.DISPUTED },
-]
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-const PERIOD_OPTIONS = [
-  { label: 'Todos', days: 0 },
-  { label: '30 dias', days: 30 },
-  { label: '3 meses', days: 90 },
-  { label: '6 meses', days: 180 },
-  { label: '1 ano', days: 365 },
-]
 
-function periodToFrom(days: number): string | undefined {
-  if (!days) return undefined
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString()
-}
 
 export function EntityProfile() {
   const { id } = useParams<{ id: string }>()
@@ -730,8 +702,8 @@ export function EntityProfile() {
           </HeaderCard>
 
           <StatsCard>
-            <StatsTitle>Desempenho</StatsTitle>
-            <StatsSub>Como {entity.legalName} tem respondido aos relatos dos cidadãos.</StatsSub>
+            <StatsTitle>{ORG_PROFILE_COPY.performanceTitle}</StatsTitle>
+            <StatsSub>{ORG_PROFILE_COPY.performanceSubtitle(entity.legalName)}</StatsSub>
             <StatsRow>
               <StatBox>
                 <StatValue>{stats?.total ?? 0}</StatValue>
@@ -847,11 +819,7 @@ export function EntityProfile() {
                     )}
                   </>
                 ) : (
-                  <Empty>
-                    {statusFilter
-                      ? 'Nenhum relato com este status.'
-                      : 'Nenhum relato direcionado a esta entidade ainda.'}
-                  </Empty>
+                  <Empty>{ORG_PROFILE_COPY.emptyReports('entities', !!statusFilter)}</Empty>
                 )}
               </div>
             </MainCol>
@@ -860,17 +828,11 @@ export function EntityProfile() {
             <SideCol>
               {/* Votz Score */}
               <SideCard>
-                <SideTitle>Votz Score</SideTitle>
+                <SideTitle>{ORG_PROFILE_COPY.scoreTitle}</SideTitle>
                 <ScoreCircle $score={entity.votzScore}>
                   <ScoreInner>{Math.round(entity.votzScore)}</ScoreInner>
                 </ScoreCircle>
-                <ScoreDesc>
-                  {entity.votzScore >= 70
-                    ? 'Desempenho excelente na resolução de relatos.'
-                    : entity.votzScore >= 40
-                    ? 'Desempenho regular. Há espaço para melhorar.'
-                    : 'Desempenho abaixo do esperado. Muitos relatos sem resposta.'}
-                </ScoreDesc>
+                <ScoreDesc>{votzScoreText('entities', entity.votzScore)}</ScoreDesc>
               </SideCard>
 
               {/* Volume mensal */}
@@ -884,12 +846,12 @@ export function EntityProfile() {
               {/* Categorias mais reclamadas */}
               {topCategories.length > 0 && (
                 <SideCard>
-                  <SideTitle>Mais reclamados</SideTitle>
+                  <SideTitle>{ORG_PROFILE_COPY.topCategoriesTitle}</SideTitle>
                   <CatRow>
                     {topCategories.map((c) => (
                       <CatItem key={c.category}>
                         <CatLabel>
-                          <CatName>{CAT_LABELS[c.category] ?? c.category}</CatName>
+                          <CatName>{getCategoryLabel(c.category)}</CatName>
                           <CatCount>{c.count}</CatCount>
                         </CatLabel>
                         <CatBar $pct={(c.count / maxCatCount) * 100} />
@@ -902,12 +864,12 @@ export function EntityProfile() {
               {/* SLA por categoria */}
               {entity.slaHours && Object.keys(entity.slaHours).length > 0 && (
                 <SideCard>
-                  <SideTitle>Prazo de resposta</SideTitle>
+                  <SideTitle>{ORG_PROFILE_COPY.entitySlaTitle}</SideTitle>
                   <SlaGrid>
-                    {Object.entries(entity.slaHours).map(([cat, hours]) => (
-                      <SlaRow key={cat}>
-                        <SlaCategory>{SLA_CAT_LABELS[cat] ?? cat}</SlaCategory>
-                        <SlaValue>{hours}h</SlaValue>
+                    {slaRows(entity.slaHours).map((row) => (
+                      <SlaRow key={row.category}>
+                        <SlaCategory>{row.label}</SlaCategory>
+                        <SlaValue>{row.hours}h</SlaValue>
                       </SlaRow>
                     ))}
                   </SlaGrid>

@@ -57,3 +57,40 @@ export interface PublicAnalytics {
     slaComplianceRate?: AnalyticsRatio
   }
 }
+
+export interface OrgReportStats {
+  total: number
+  resolved: number
+  byStatus: Record<string, number>
+  byCategory: CategoryStat[]
+}
+
+/** Entidade pública como a API devolve no detalhe (mesmos campos que o web usa). */
+export interface EntityDetail extends PublicProfile {
+  legalName: string
+  type: string
+  cnpj: string | null
+  website: string | null
+  votzScore: number
+  slaHours: Record<string, number> | null
+  stats?: OrgReportStats
+  monthlyVolume?: MonthlyVolumeDatum[]
+  metrics?: ProfileMetrics
+}
+
+export interface CompanyBranch { id: string; name: string; city: string; state: string }
+
+/** Empresa como a API devolve no detalhe (mesmos campos que o web usa). */
+export interface CompanyDetail extends PublicProfile {
+  legalName: string
+  tradeName: string
+  cnpj: string
+  sector: string
+  size: string
+  plan: string
+  website: string | null
+  votzScore: number
+  slaHours: number
+  branches: CompanyBranch[]
+  stats?: OrgReportStats
+}

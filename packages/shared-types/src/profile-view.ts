@@ -5,6 +5,8 @@
  * reivindicar, abas) é esta função. Mudou uma regra aqui, mudou nas duas plataformas.
  */
 
+import { getCategoryLabel } from './categories'
+
 export type ProfileKind = 'users' | 'politicians' | 'entities' | 'companies'
 export type ProfileOrgType = 'POLITICIAN' | 'ENTITY' | 'COMPANY'
 export type PoliticianMandateStatus = 'ATIVO' | 'ENCERRADO' | 'AFASTADO'
@@ -167,10 +169,16 @@ export const REPORT_PERIOD_FILTERS = [
   { label: '1 ano', days: 365 },
 ] as const
 
-/** Início do período para o filtro de relatos (`from` da API); 0 = sem filtro. */
+/**
+ * Início do período para o filtro de relatos (`from` da API); 0 = sem filtro.
+ * Arredonda para o começo do dia (UTC): assim o valor não muda a cada desenho da tela e a
+ * consulta não é refeita sem parar (o `from` faz parte da chave do cache).
+ */
 export function periodToFrom(days: number, now: number = Date.now()): string | undefined {
   if (!days) return undefined
-  return new Date(now - days * 86_400_000).toISOString()
+  const start = new Date(now - days * 86_400_000)
+  start.setUTCHours(0, 0, 0, 0)
+  return start.toISOString()
 }
 
 export const PROPOSTA_STATUS_FILTERS = [
@@ -283,4 +291,141 @@ export const TRANSPARENCY_COPY = {
   firstResponse: '1ª resposta (p50)',
   responseRate: 'Taxa de resposta',
   sample: (size: number | null, version: string) => `Amostra: ${size ?? '<10'} · Definição ${version}`,
+} as const
+
+// ── Entidade e empresa: desempenho, Votz Score, prazos e unidades ────────────
+
+/** Filtros de situação dos relatos recebidos por entidade e empresa (incluem Contestados, como no web). */
+export const ORG_REPORT_STATUS_FILTERS = [
+  ...REPORT_STATUS_FILTERS,
+  { label: 'Contestados', value: 'DISPUTED' },
+] as const
+
+/** Filtros da lista de relatos de cada tipo de perfil. A API de empresa ainda não filtra por período. */
+export function reportFilters(kind: ProfileKind): { status: readonly { label: string; value: string }[]; period: boolean } {
+  if (kind === 'politicians') return { status: REPORT_STATUS_FILTERS, period: true }
+  if (kind === 'entities') return { status: ORG_REPORT_STATUS_FILTERS, period: true }
+  if (kind === 'companies') return { status: ORG_REPORT_STATUS_FILTERS, period: false }
+  return { status: [], period: false }
+}
+
+export const ENTITY_TYPE_LABELS: Record<string, string> = {
+  CITY_HALL: 'Prefeitura',
+  HOSPITAL: 'Hospital',
+  CONCESSIONAIRE: 'Concessionária',
+  AUTARCHY: 'Autarquia',
+  SECRETARIAT: 'Secretaria',
+  OTHER: 'Órgão público',
+}
+
+export const COMPANY_SECTOR_LABELS: Record<string, string> = {
+  TELECOM: 'Telecom',
+  SUPPLEMENTAL_HEALTH: 'Saúde Suplementar',
+  FINANCIAL: 'Financeiro',
+  ENERGY: 'Energia',
+  TRANSPORTATION: 'Transporte',
+  RETAIL: 'Varejo',
+  FOOD: 'Alimentação',
+  CONDOMINIUM: 'Condomínio',
+  OTHER: 'Outro',
+}
+
+export const COMPANY_SIZE_LABELS: Record<string, string> = {
+  MEI: 'MEI',
+  SMALL: 'Pequena',
+  MEDIUM: 'Média',
+  LARGE: 'Grande',
+}
+
+/** CNPJ com pontuação (00.000.000/0000-00); devolve null quando não há CNPJ. */
+export function formatCnpj(cnpj: string | null | undefined): string | null {
+  if (!cnpj) return null
+  const digits = cnpj.replace(/\D/g, '')
+  return digits.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
+}
+
+export interface OrgReportStats {
+  total: number
+  resolved: number
+  byStatus?: Record<string, number>
+}
+
+/** Quadro "Desempenho" de entidade e empresa: total, em aberto, em andamento e resolvidos (com %). */
+export function orgPerformanceTiles(stats: OrgReportStats | null | undefined): { key: string; label: string; value: number; tone: ProfileTone; pct?: number }[] {
+  const total = stats?.total ?? 0
+  const open = stats?.byStatus?.OPEN ?? 0
+  const inProgress = stats?.byStatus?.IN_PROGRESS ?? 0
+  const resolved = stats?.resolved ?? 0
+  const share = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
+  return [
+    { key: 'total', label: 'Total de relatos', value: total, tone: 'muted' },
+    { key: 'open', label: 'Em aberto', value: open, tone: 'action', pct: share(open) },
+    { key: 'inProgress', label: 'Em andamento', value: inProgress, tone: 'info', pct: share(inProgress) },
+    { key: 'resolved', label: `Resolvidos (${share(resolved)}%)`, value: resolved, tone: 'positive', pct: share(resolved) },
+  ]
+}
+
+/** Cor do Votz Score: 70 ou mais é bom, de 40 a 69 é regular, abaixo de 40 é ruim. */
+export function votzScoreTone(score: number): ProfileTone {
+  return score >= 70 ? 'positive' : score >= 40 ? 'warning' : 'action'
+}
+
+/** Frase que explica o Votz Score ao cidadão. */
+export function votzScoreText(kind: 'entities' | 'companies', score: number): string {
+  if (kind === 'companies') {
+    return score >= 70
+      ? 'Excelente desempenho no atendimento de reclamações.'
+      : score >= 40
+        ? 'Desempenho regular. Há espaço para melhorar.'
+        : 'Muitas reclamações sem resposta adequada.'
+  }
+  return score >= 70
+    ? 'Desempenho excelente na resolução de relatos.'
+    : score >= 40
+      ? 'Desempenho regular. Há espaço para melhorar.'
+      : 'Desempenho abaixo do esperado. Muitos relatos sem resposta.'
+}
+
+/** Prazos de resposta por categoria (entidade), na ordem em que a entidade configurou. */
+export function slaRows(slaHours: Record<string, number> | null | undefined): { category: string; label: string; hours: number }[] {
+  if (!slaHours) return []
+  return Object.entries(slaHours).map(([category, hours]) => ({
+    category,
+    label: category === 'OTHER' ? 'Outros' : getCategoryLabel(category),
+    hours,
+  }))
+}
+
+/** Pressão do relato: barra de 0 a 200 pontos, vermelha a partir de 120 e amarela a partir de 60. */
+export const PRESSURE_MAX = 200
+export function pressureTone(score: number): ProfileTone {
+  return score >= 120 ? 'action' : score >= 60 ? 'warning' : 'muted'
+}
+export function pressurePct(score: number): number {
+  return Math.min(Math.max((score / PRESSURE_MAX) * 100, 0), 100)
+}
+
+export const ORG_PROFILE_COPY = {
+  performanceTitle: 'Desempenho',
+  performanceSubtitle: (name: string) => `Como ${name} tem respondido aos relatos dos cidadãos.`,
+  scoreTitle: 'Votz Score',
+  volumeTitle: 'Volume mensal',
+  topCategoriesTitle: 'Mais reclamados',
+  entitySlaTitle: 'Prazo de resposta',
+  companySlaTitle: 'SLA de resposta',
+  companySlaMax: (hours: number) => `Prazo máximo: ${hours}h`,
+  branchesTitle: 'Unidades',
+  verifiedFemale: '✓ Verificada',
+  pressure: 'Pressão',
+  pressurePoints: (score: number) => `${Math.round(score)} pts`,
+  emptyReports: (kind: ProfileKind, filtered: boolean) =>
+    filtered
+      ? 'Nenhum relato com este status.'
+      : kind === 'entities'
+        ? 'Nenhum relato direcionado a esta entidade ainda.'
+        : kind === 'companies'
+          ? 'Nenhum relato direcionado a esta empresa ainda.'
+          : kind === 'politicians'
+            ? 'Nenhum relato direcionado a este político ainda.'
+            : 'Nenhum relato por aqui',
 } as const
