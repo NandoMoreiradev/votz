@@ -20,7 +20,7 @@ import Clock from 'lucide-react-native/icons/clock'
 import Megaphone from 'lucide-react-native/icons/megaphone'
 import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
-import { THEME_PREFERENCE_LABELS, type ThemePreference } from '@votz/shared-types'
+import { PROFILE_TAB_LABELS, THEME_PREFERENCE_LABELS, profileView, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
 import { ActionSheet, type SheetItem } from '../components/action-sheet'
@@ -50,7 +50,7 @@ const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
 export default function ProfileScreen({ kind, id, tabs = false }: { kind: ProfileKind; id: string; tabs?: boolean }) {
   const user = useSession((s) => s.user)
   const activeContext = useSession((s) => s.activeContext)
-  const myProfiles = useMyProfiles(!!user && kind === 'users' && user.id === id)
+  const myProfiles = useMyProfiles(!!user)
   const contextEnabled = useContextNotesEnabled()
   const surveysEnabled = useSurveysEnabled()
   const { preference: themePref, setPreference: setThemePref, colors, theme } = useAppTheme()
@@ -59,20 +59,25 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
   const [contextSheetOpen, setContextSheetOpen] = useState(false)
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const own = kind === 'users' && user?.id === id
-  const company = kind === 'companies'
   const profile = useDetail<PublicProfile>(kind, id)
+  const capabilities = useConversationCapabilities()
+  // Regras de quem vê o quê: as mesmas do web (packages/shared-types/src/profile-view.ts).
+  const view = profileView(
+    { kind, id, verified: profile.data?.verified, status: profile.data?.status },
+    { userId: user?.id ?? null, activeContext, orgs: myProfiles.data?.orgs, messagingEnabled: !!capabilities.data?.messagingEnabled },
+  )
+  // Edição do perfil institucional de político e entidade entra no celular na etapa 7.
+  const editHref: Href | null = kind === 'users' ? '/edit-profile' : kind === 'companies' ? ('/empresa-editar' as Href) : null
   const posts = useProfilePosts(kind, id)
   const reports = useProfileReports(kind, id)
-  const following = useFollowing(kind, id, !!user && !own)
+  const following = useFollowing(kind, id, !!user && view.showFollow)
   const toggle = useToggleFollow(kind, id)
-  // Mensagem só para cidadãos com conta: político, entidade e empresa ainda não recebem conversa.
-  const capabilities = useConversationCapabilities()
   const startChat = useConversationAction()
-  const canMessage = kind === 'users' && !own && !!user && !!capabilities.data?.messagingEnabled
   const pageOrgType = ORG_BY_KIND[kind]
-  const canMessagePage = !!pageOrgType && !!user
   const logout = useMutation({ mutationFn: () => useSession.getState().logout() })
-  const [tab, setTab] = useState<'posts' | 'reports'>(company ? 'reports' : 'posts')
+  // Abas que o celular já desenha; Propostas e Debates entram na tela do político.
+  const visibleTabs = view.tabs.filter((value): value is 'posts' | 'reports' => value === 'posts' || value === 'reports')
+  const [tab, setTab] = useState<'posts' | 'reports'>(visibleTabs[0] ?? 'posts')
   const name = profile.data?.name || profile.data?.tradeName || profile.data?.legalName || user?.name || 'Perfil'
   const current = tab === 'posts' ? posts : reports
   const data: (PostDto | ReportSummary)[] = tab === 'posts' ? posts.data?.pages.flatMap((page) => page.data) || [] : reports.data?.pages.flatMap((page) => page.data) || []
@@ -173,21 +178,21 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
           <Avatar name={name} uri={profileData.avatarUrl || profileData.logoUrl} size={72} />
         </View>
         <View style={{ paddingTop: 12, flexShrink: 1, alignItems: 'flex-end' }}>
-          {own
-            ? <Button title="Editar perfil" secondary onPress={() => router.push('/edit-profile')} />
-            : <Button title={following.data?.following ? 'Seguindo' : 'Seguir'} secondary={!!following.data?.following} loading={toggle.isPending || following.isLoading} disabled={!!user && following.isError} onPress={() => user ? toggle.mutate() : router.push('/login')} />}
+          {view.isManager
+            ? editHref && <Button title="Editar perfil" secondary onPress={() => router.push(editHref)} />
+            : view.showFollow && <Button title={following.data?.following ? 'Seguindo' : 'Seguir'} secondary={!!following.data?.following} loading={toggle.isPending || following.isLoading} disabled={!!user && following.isError} onPress={() => user ? toggle.mutate() : router.push('/login')} />}
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}><Text style={{ fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28, color: colors.primary, flexShrink: 1 }}>{name}</Text>{profileData.verified && <BadgeCheck size={18} color={colors.action} />}</View>
       {!!profileData.username && <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>@{profileData.username}</Text>}
-      {company && !!profileData.sector && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{SECTOR_LABELS[profileData.sector] ?? profileData.sector}</Text>}
+      {kind === 'companies' && !!profileData.sector && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{SECTOR_LABELS[profileData.sector] ?? profileData.sector}</Text>}
       {!!profileData.office && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{profileData.office}</Text>}
       {!!(profileData.bio || profileData.description) && <Text style={[styles.text, { color: colors.text, marginTop: 10 }]}>{profileData.bio || profileData.description}</Text>}
       {own && !profileData.bio && <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} style={{ paddingVertical: 8 }}><Text style={{ color: colors.muted, fontSize: 13 }}>Conte à comunidade um pouco sobre você.</Text></Pressable>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginTop: 10 }}>{!!profileData.city && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><MapPin size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>{[profileData.city, profileData.state].filter(Boolean).join(', ')}</Text></View>}{!!profileData.createdAt && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><CalendarDays size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>Desde {new Date(profileData.createdAt).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}</Text></View>}</View>
-      {((canMessagePage && pageOrgType) || kind !== 'users' || canMessage) && (
+      {(view.showMessage || view.report.visible) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-          {canMessagePage && pageOrgType && (
+          {view.showMessage && pageOrgType && (
             <Button
               title="Mensagem"
               secondary
@@ -195,15 +200,16 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
               onPress={() => router.push({ pathname: '/conversation/page', params: { orgType: pageOrgType, orgId: id, name } })}
             />
           )}
-          {kind !== 'users' && (
+          {view.report.visible && (
             <Button
               title="Relatar"
               secondary
               style={{ flex: 1, minWidth: 130 }}
+              disabled={!view.report.enabled}
               onPress={() => user ? router.push({ pathname: '/compose', params: { kind: 'reports', recipientType: kind === 'politicians' ? 'POLITICIAN' : kind === 'companies' ? 'COMPANY' : 'ENTITY', recipientId: id, recipientName: name } }) : router.push('/login')}
             />
           )}
-          {canMessage && (
+          {view.showMessage && kind === 'users' && (
             <Button
               title="Mensagem"
               secondary
@@ -214,11 +220,12 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
           )}
         </View>
       )}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, ...(company ? [] : [{ count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }]), { count: reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
+      {!!view.report.disabledReason && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 8 }}>{view.report.disabledReason}</Text>}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, { count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }, { count: reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
       <ErrorText message={toggle.isError ? errorMessage(toggle.error) : logout.isError ? errorMessage(logout.error) : undefined} />
       {following.isError && <Button secondary title="Consultar acompanhamento" onPress={() => { void following.refetch() }} />}
     </View>
-    {company ? <Text style={{ paddingHorizontal: 16, paddingVertical: 12, fontFamily: theme.fonts.medium, fontSize: 14, color: colors.primary, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}>Relatos recebidos</Text> : <TabStrip tabs={[{ value: 'posts', label: 'Publicações' }, { value: 'reports', label: 'Relatos' }]} value={tab} onChange={setTab} />}
+    <TabStrip tabs={visibleTabs.map((value) => ({ value, label: value === 'reports' && kind !== 'users' ? 'Relatos recebidos' : PROFILE_TAB_LABELS[value as ProfileTab] }))} value={tab} onChange={setTab} />
   </>
 
   return <Screen tabs={tabs}><Toolbar title={tabs ? 'Meu perfil' : name} back={!tabs} right={own ? <IconButton label="Opções da conta" onPress={() => setAccountSheetOpen(true)}><MoreHorizontal size={23} color={colors.primary} /></IconButton> : undefined} />

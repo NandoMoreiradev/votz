@@ -5,6 +5,7 @@ import { Navbar } from '../components/layout/Navbar'
 import { CategoryBadge, StatusBadge } from '../components/ui/Badge'
 import { PressureBar } from '../components/ui/PressureBar'
 import { useCompany, useCompanyReports } from '../hooks/useCompanies'
+import { useProfileView } from '../hooks/useProfileView'
 import { FollowButton, FollowersCount } from '../components/profile/FollowBits'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { COVER_UPLOAD, CoverEditButton, ProfileImageDialog, photoUploadPath, useSaveProfileImage, type ImageKind } from '../components/profile/ProfileImageDialog'
@@ -534,10 +535,10 @@ export function CompanyProfile() {
   const { id } = useParams<{ id: string }>()
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
-  const { user: currentUser, activeContext } = useAuthStore()
-  const canEdit = !!activeContext && activeContext.type === 'COMPANY' && activeContext.id === id
-
+  const { user: currentUser } = useAuthStore()
   const { data: company, isLoading } = useCompany(id!)
+  const view = useProfileView({ kind: 'companies', id: id!, verified: company?.verified })
+  const canEdit = view.isManager
   const { data: reports, isLoading: loadingReports } = useCompanyReports(id!, page, statusFilter || undefined)
 
   const [imageDialog, setImageDialog] = useState<ImageKind | null>(null)
@@ -627,11 +628,11 @@ export function CompanyProfile() {
                   </MetaRow>
                 )}
                 <CtaRow>
-                  {!canEdit && <FollowButton targetType="COMPANY" targetId={company.id} />}
+                  {view.showFollow && <FollowButton targetType="COMPANY" targetId={company.id} />}
                   <ReportCta to={`/novo?recipientType=COMPANY&recipientId=${company.id}&recipientName=${encodeURIComponent(company.tradeName)}`}>
                     + Criar relato
                   </ReportCta>
-                  {!canEdit && currentUser && <PageMessageButton orgType="COMPANY" orgId={company.id} />}
+                  {view.showMessage && <PageMessageButton orgType="COMPANY" orgId={company.id} />}
                 </CtaRow>
               </HeaderInfo>
             </HeaderTop>

@@ -19,4 +19,5 @@ export * from './press';
 export * from './context-notes';
 export * from './surveys';
 export * from './report-lifecycle';
+export * from './profile-view';
 //# sourceMappingURL=index.d.ts.map
