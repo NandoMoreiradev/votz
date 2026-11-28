@@ -11,6 +11,28 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # @nestjs/common v10 exige class-validator ^0.13 || ^0.14 (0.15 quebra hoisting do ValidationPipe)
+      - dependency-name: "class-validator"
+        versions: [">= 0.15.0"]
+      # Runtime de produção e CI é Node 20
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Migrar ecossistema NestJS, Prisma, Vite e hookform/resolvers em PRs dedicados
+      - dependency-name: "@nestjs/jwt"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@nestjs/passport"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@nestjs/websockets"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/client"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@hookform/resolvers"
+        update-types: ["version-update:semver-major"]
     labels:
       - "dependencies"
       - "security"
