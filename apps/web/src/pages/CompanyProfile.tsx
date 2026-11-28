@@ -12,7 +12,16 @@ import { COVER_UPLOAD, CoverEditButton, ProfileImageDialog, photoUploadPath, use
 import { useAuthStore } from '../store/auth.store'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
-import { ReportStatus } from '@votz/shared-types'
+import {
+  COMPANY_SECTOR_LABELS as SECTOR_LABELS,
+  COMPANY_SIZE_LABELS as SIZE_LABELS,
+  ORG_PROFILE_COPY,
+  ORG_REPORT_STATUS_FILTERS as STATUS_TABS,
+  ReportStatus,
+  formatCnpj,
+  getCategoryLabel,
+  votzScoreText,
+} from '@votz/shared-types'
 import { CategoryStat } from '../types/api'
 
 // ── Layout ──────────────────────────────────────────────────────────────────
@@ -499,35 +508,10 @@ function timeAgo(iso: string) {
   return `${Math.floor(d / 30)}m`
 }
 
-function formatCnpj(cnpj: string) {
-  const d = cnpj.replace(/\D/g, '')
-  return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5')
-}
 
-const SECTOR_LABELS: Record<string, string> = {
-  TELECOM: 'Telecom', SUPPLEMENTAL_HEALTH: 'Saúde Suplementar', FINANCIAL: 'Financeiro',
-  ENERGY: 'Energia', TRANSPORTATION: 'Transporte', RETAIL: 'Varejo',
-  FOOD: 'Alimentação', CONDOMINIUM: 'Condomínio', OTHER: 'Outro',
-}
 
-const SIZE_LABELS: Record<string, string> = {
-  MEI: 'MEI', SMALL: 'Pequena', MEDIUM: 'Média', LARGE: 'Grande',
-}
 
-const CAT_LABELS: Record<string, string> = {
-  HEALTH: 'Saúde', MOBILITY: 'Mobilidade', SAFETY: 'Segurança', EDUCATION: 'Educação',
-  SANITATION: 'Saneamento', HOUSING: 'Habitação', ENVIRONMENT: 'Meio Ambiente',
-  INFRASTRUCTURE: 'Infraestrutura', URBAN_SERVICES: 'Serviços Urbanos',
-  CORRUPTION: 'Corrupção', ACCESSIBILITY: 'Acessibilidade', SOCIAL_WELFARE: 'Assistência Social', OTHER: 'Outro',
-}
 
-const STATUS_TABS = [
-  { label: 'Todos', value: '' },
-  { label: 'Abertos', value: ReportStatus.OPEN },
-  { label: 'Em andamento', value: ReportStatus.IN_PROGRESS },
-  { label: 'Resolvidos', value: ReportStatus.RESOLVED },
-  { label: 'Contestados', value: ReportStatus.DISPUTED },
-]
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
@@ -639,8 +623,8 @@ export function CompanyProfile() {
           </HeaderCard>
 
           <StatsCard>
-            <StatsTitle>Desempenho</StatsTitle>
-            <StatsSub>Como {company.tradeName} tem respondido aos relatos dos cidadãos.</StatsSub>
+            <StatsTitle>{ORG_PROFILE_COPY.performanceTitle}</StatsTitle>
+            <StatsSub>{ORG_PROFILE_COPY.performanceSubtitle(company.tradeName)}</StatsSub>
             <StatsRow>
               <StatBox>
                 <StatValue>{stats?.total ?? 0}</StatValue>
@@ -749,38 +733,28 @@ export function CompanyProfile() {
                     )}
                   </>
                 ) : (
-                  <Empty>
-                    {statusFilter
-                      ? 'Nenhum relato com este status.'
-                      : 'Nenhum relato direcionado a esta empresa ainda.'}
-                  </Empty>
+                  <Empty>{ORG_PROFILE_COPY.emptyReports('companies', !!statusFilter)}</Empty>
                 )}
               </div>
             </MainCol>
 
             <SideCol>
               <SideCard>
-                <SideTitle>Votz Score</SideTitle>
+                <SideTitle>{ORG_PROFILE_COPY.scoreTitle}</SideTitle>
                 <ScoreCircle $score={company.votzScore}>
                   <ScoreInner>{Math.round(company.votzScore)}</ScoreInner>
                 </ScoreCircle>
-                <ScoreDesc>
-                  {company.votzScore >= 70
-                    ? 'Excelente desempenho no atendimento de reclamações.'
-                    : company.votzScore >= 40
-                    ? 'Desempenho regular. Há espaço para melhorar.'
-                    : 'Muitas reclamações sem resposta adequada.'}
-                </ScoreDesc>
+                <ScoreDesc>{votzScoreText('companies', company.votzScore)}</ScoreDesc>
               </SideCard>
 
               {topCategories.length > 0 && (
                 <SideCard>
-                  <SideTitle>Mais reclamados</SideTitle>
+                  <SideTitle>{ORG_PROFILE_COPY.topCategoriesTitle}</SideTitle>
                   <CatRow>
                     {topCategories.map((c) => (
                       <CatItem key={c.category}>
                         <CatLabel>
-                          <CatName>{CAT_LABELS[c.category] ?? c.category}</CatName>
+                          <CatName>{getCategoryLabel(c.category)}</CatName>
                           <CatCount>{c.count}</CatCount>
                         </CatLabel>
                         <CatBar $pct={(c.count / maxCatCount) * 100} />
@@ -791,7 +765,7 @@ export function CompanyProfile() {
               )}
 
               <SideCard>
-                <SideTitle>SLA de resposta</SideTitle>
+                <SideTitle>{ORG_PROFILE_COPY.companySlaTitle}</SideTitle>
                 <p style={{ fontSize: '0.875rem', color: 'inherit' }}>
                   Prazo máximo: <strong>{company.slaHours}h</strong>
                 </p>

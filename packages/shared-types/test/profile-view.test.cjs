@@ -113,7 +113,9 @@ test('progresso do mandato vai de 0 a 100', () => {
 test('filtro de período vira a data de início', () => {
   const now = Date.parse('2026-11-28T12:00:00Z')
   assert.equal(periodToFrom(0, now), undefined)
-  assert.equal(periodToFrom(30, now), '2026-10-29T12:00:00.000Z')
+  assert.equal(periodToFrom(30, now), '2026-10-29T00:00:00.000Z')
+  // Estável durante o dia: a chave do cache não muda a cada desenho da tela.
+  assert.equal(periodToFrom(30, now + 3_600_000), periodToFrom(30, now))
 })
 
 test('Mandatômetro: cinco números, com barra só em sem resposta e contestados', () => {
@@ -139,4 +141,54 @@ test('frases dos compromissos só aparecem quando têm base', () => {
 
 test('aviso de mandato encerrado cita o mês do fim', () => {
   assert.match(MANDATOMETER_COPY.endedBanner('2024-12-31T12:00:00Z'), /^Mandato encerrado em dez\. de 2024\./)
+})
+
+// ── Entidade e empresa (etapa 4) ─────────────────────────────────────────────
+const pv = require('../src/profile-view')
+
+test('filtros de relatos: entidade e empresa têm Contestados; só empresa não filtra por período', () => {
+  assert.deepEqual(pv.reportFilters('politicians').status.map((f) => f.value), ['', 'OPEN', 'IN_PROGRESS', 'RESOLVED'])
+  assert.deepEqual(pv.reportFilters('entities').status.map((f) => f.value), ['', 'OPEN', 'IN_PROGRESS', 'RESOLVED', 'DISPUTED'])
+  assert.equal(pv.reportFilters('entities').period, true)
+  assert.equal(pv.reportFilters('companies').period, false)
+  assert.deepEqual(pv.reportFilters('users').status, [])
+})
+
+test('desempenho: porcentagens sobre o total e zero sem relatos', () => {
+  const tiles = pv.orgPerformanceTiles({ total: 20, resolved: 5, byStatus: { OPEN: 10, IN_PROGRESS: 4 } })
+  assert.deepEqual(tiles.map((t) => [t.key, t.value, t.pct]), [['total', 20, undefined], ['open', 10, 50], ['inProgress', 4, 20], ['resolved', 5, 25]])
+  assert.equal(tiles[3].label, 'Resolvidos (25%)')
+  const empty = pv.orgPerformanceTiles(undefined)
+  assert.ok(empty.every((t) => t.value === 0 && (t.pct ?? 0) === 0))
+})
+
+test('Votz Score: cor e frase pelos cortes 70 e 40', () => {
+  assert.equal(pv.votzScoreTone(70), 'positive')
+  assert.equal(pv.votzScoreTone(40), 'warning')
+  assert.equal(pv.votzScoreTone(39.9), 'action')
+  assert.match(pv.votzScoreText('entities', 10), /abaixo do esperado/)
+  assert.match(pv.votzScoreText('companies', 80), /Excelente/)
+})
+
+test('CNPJ formatado e prazos por categoria', () => {
+  assert.equal(pv.formatCnpj('12345678000190'), '12.345.678/0001-90')
+  assert.equal(pv.formatCnpj(null), null)
+  assert.deepEqual(pv.slaRows({ HEALTH: 24, OTHER: 72 }), [
+    { category: 'HEALTH', label: 'Saúde', hours: 24 },
+    { category: 'OTHER', label: 'Outros', hours: 72 },
+  ])
+  assert.deepEqual(pv.slaRows(null), [])
+})
+
+test('pressão: barra limitada a 200 pontos e cor pelos cortes 120 e 60', () => {
+  assert.equal(pv.pressurePct(100), 50)
+  assert.equal(pv.pressurePct(500), 100)
+  assert.equal(pv.pressureTone(120), 'action')
+  assert.equal(pv.pressureTone(60), 'warning')
+  assert.equal(pv.pressureTone(10), 'muted')
+})
+
+test('textos de lista vazia por tipo de perfil', () => {
+  assert.equal(pv.ORG_PROFILE_COPY.emptyReports('entities', false), 'Nenhum relato direcionado a esta entidade ainda.')
+  assert.equal(pv.ORG_PROFILE_COPY.emptyReports('companies', true), 'Nenhum relato com este status.')
 })
