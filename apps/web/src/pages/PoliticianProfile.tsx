@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MandatometerCommitments } from '../components/report-lifecycle/MandatometerCommitments'
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
 import { useParams, Link } from 'react-router-dom'
 import { Navbar } from '../components/layout/Navbar'
 import { socialCover } from '../components/ui/social'
@@ -13,6 +13,9 @@ import { usePoliticianPropostas, PublicProposta } from '../hooks/usePropostas'
 import { useDebates } from '../hooks/useDebates'
 import { useAuthStore } from '../store/auth.store'
 import { useProfileView } from '../hooks/useProfileView'
+import { ProfileLoadError } from '../components/profile/ProfileLoadError'
+import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
+import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
@@ -30,6 +33,7 @@ import {
   formatProfileMonth as formatDate,
   mandateProgress,
   periodToFrom,
+  type ProfileTab,
 } from '@votz/shared-types'
 import { CategoryStat } from '../types/api'
 
@@ -115,7 +119,7 @@ const AvatarLink = styled(Link)<{ $src: string | null }>`
   justify-content: center;
   font-size: 1.75rem;
   font-weight: 700;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   border: 2px solid ${({ theme }) => theme.colors.border};
   text-decoration: none;
 `
@@ -147,16 +151,16 @@ const Tag = styled.span<{ $variant?: 'office' | 'party' | 'verified' | 'number' 
     $variant === 'party' ? theme.colors.action + '18' :
     $variant === 'verified' ? theme.colors.positive + '18' :
     $variant === 'number' ? theme.colors.neutral :
-    $variant === 'encerrado' ? '#6B728018' :
-    $variant === 'afastado' ? '#F59E0B18' :
-    theme.colors.primary + '12'};
+    $variant === 'encerrado' ? theme.colors.muted + '18' :
+    $variant === 'afastado' ? theme.colors.warning + '18' :
+    theme.colors.primaryText + '14'};
   color: ${({ $variant, theme }) =>
     $variant === 'party' ? theme.colors.action :
     $variant === 'verified' ? theme.colors.positive :
     $variant === 'number' ? theme.colors.muted :
-    $variant === 'encerrado' ? '#6B7280' :
-    $variant === 'afastado' ? '#F59E0B' :
-    theme.colors.primary};
+    $variant === 'encerrado' ? theme.colors.muted :
+    $variant === 'afastado' ? theme.colors.warning :
+    theme.colors.primaryText};
   text-transform: ${({ $variant }) => $variant === 'number' ? 'none' : 'uppercase'};
   letter-spacing: ${({ $variant }) => $variant === 'number' ? '0' : '0.04em'};
   ${({ $variant }) => $variant === 'number' && 'font-family: "JetBrains Mono", monospace;'}
@@ -166,10 +170,10 @@ const EncerradoBanner = styled.div`
   margin-top: 14px;
   padding: 12px 16px;
   border-radius: ${({ theme }) => theme.radii.md};
-  background: #6B728012;
-  border: 1px solid #6B728030;
+  background: ${({ theme }) => theme.colors.muted + '12'};
+  border: 1px solid ${({ theme }) => theme.colors.muted + '30'};
   font-size: 0.875rem;
-  color: #6B7280;
+  color: ${({ theme }) => theme.colors.muted};
   line-height: 1.5;
 `
 
@@ -227,7 +231,7 @@ const ProgressTrack = styled.div<{ $pct: number }>`
     display: block;
     height: 100%;
     width: ${({ $pct }) => Math.min($pct, 100)}%;
-    background: ${({ theme }) => theme.colors.primary};
+    background: ${({ theme }) => theme.colors.primaryText};
     border-radius: 4px;
     transition: width 0.6s ease;
   }
@@ -397,12 +401,12 @@ const StatusTab = styled.button<{ $active: boolean }>`
   border-radius: ${({ theme }) => theme.radii.full};
   border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ $active, theme }) => $active ? theme.colors.primary : 'transparent'};
-  color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.muted};
+  color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.muted};
   font-size: 0.8125rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   cursor: pointer;
   transition: all 0.15s;
-  &:hover { border-color: ${({ theme }) => theme.colors.primary}; color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.primary}; }
+  &:hover { border-color: ${({ theme }) => theme.colors.primaryText}; color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.primaryText}; }
 `
 
 const ReportList = styled.div`
@@ -418,7 +422,7 @@ const ReportCard = styled(Link)`
   border-radius: ${({ theme }) => theme.radii.lg};
   padding: 18px 20px;
   transition: all 0.15s;
-  &:hover { border-color: #c4c4c4; box-shadow: ${({ theme }) => theme.shadows.md}; transform: translateY(-1px); }
+  &:hover { border-color: ${({ theme }) => theme.colors.borderStrong}; box-shadow: ${({ theme }) => theme.shadows.md}; transform: translateY(-1px); }
 `
 const RHeader = styled.div` display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; `
 const RBadges = styled.div` display: flex; gap: 8px; flex-wrap: wrap; `
@@ -441,7 +445,7 @@ const PageBtn = styled.button<{ $active?: boolean }>`
   border-radius: ${({ theme }) => theme.radii.md};
   border: 1px solid ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.white};
-  color: ${({ theme, $active }) => $active ? '#fff' : theme.colors.text};
+  color: ${({ theme, $active }) => $active ? theme.colors.onAccent : theme.colors.text};
   font-size: 0.875rem; cursor: pointer; transition: all 0.15s;
   &:disabled { opacity: 0.4; cursor: not-allowed; }
 `
@@ -456,16 +460,16 @@ const FilterRow = styled.div`
 const PeriodTab = styled.button<{ $active: boolean }>`
   padding: 4px 11px;
   border-radius: ${({ theme }) => theme.radii.full};
-  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary + '80' : theme.colors.border};
-  background: ${({ $active, theme }) => $active ? theme.colors.primary + '12' : 'transparent'};
-  color: ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.muted};
+  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primaryText + '80' : theme.colors.border};
+  background: ${({ $active, theme }) => $active ? theme.colors.primaryText + '14' : 'transparent'};
+  color: ${({ $active, theme }) => $active ? theme.colors.primaryText : theme.colors.muted};
   font-size: 0.75rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   cursor: pointer;
   transition: all 0.15s;
   &:hover {
-    border-color: ${({ theme }) => theme.colors.primary + '80'};
-    color: ${({ theme }) => theme.colors.primary};
+    border-color: ${({ theme }) => theme.colors.primaryText + '80'};
+    color: ${({ theme }) => theme.colors.primaryText};
   }
 `
 
@@ -482,20 +486,6 @@ const Empty = styled.p`
 
 // ── Propostas ─────────────────────────────────────────────────────────────────
 
-const MainTabs = styled.div` display: flex; gap: 6px; margin-bottom: 20px; `
-const MainTab = styled.button<{ $active: boolean }>`
-  padding: 7px 18px;
-  border-radius: ${({ theme }) => theme.radii.full};
-  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.border};
-  background: ${({ $active, theme }) => $active ? theme.colors.primary : 'transparent'};
-  color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.muted};
-  font-size: 0.875rem;
-  font-weight: ${({ theme }) => theme.fontWeights.semibold};
-  cursor: pointer;
-  transition: all 0.15s;
-  &:hover { border-color: ${({ theme }) => theme.colors.primary}; color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.primary}; }
-`
-
 const PropostaCard = styled(Link)`
   display: block;
   background: ${({ theme }) => theme.colors.white};
@@ -503,7 +493,7 @@ const PropostaCard = styled(Link)`
   border-radius: ${({ theme }) => theme.radii.lg};
   padding: 18px 20px;
   transition: all 0.15s;
-  &:hover { border-color: #c4c4c4; box-shadow: ${({ theme }) => theme.shadows.md}; transform: translateY(-1px); }
+  &:hover { border-color: ${({ theme }) => theme.colors.borderStrong}; box-shadow: ${({ theme }) => theme.shadows.md}; transform: translateY(-1px); }
 `
 
 const PCardBadges = styled.div` display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; `
@@ -542,16 +532,17 @@ const CAT_LABELS: Record<string, string> = {
 
 
 export function PoliticianProfile() {
+  const t = useTheme()
   const { id } = useParams<{ id: string }>()
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [periodDays, setPeriodDays] = useState(0)
-  const [activeTab, setActiveTab] = useState<'relatos' | 'propostas' | 'debates'>('relatos')
+  const [activeTab, setActiveTab] = useState<ProfileTab>('reports')
   const [propostaPage, setPropostaPage] = useState(1)
   const [propostaStatusFilter, setPropostaStatusFilter] = useState('')
   const { user: currentUser } = useAuthStore()
-  const { data: politician, isLoading } = usePolitician(id!)
-  const { data: reports, isLoading: loadingReports } = usePoliticianReports(
+  const { data: politician, isLoading, isError, error, refetch } = usePolitician(id!)
+  const { data: reports, isLoading: loadingReports, isError: reportsError, error: reportsErr, refetch: refetchReports } = usePoliticianReports(
     id!, page, statusFilter || undefined, periodToFrom(periodDays),
   )
   const { data: propostas, isLoading: loadingPropostas } = usePoliticianPropostas(
@@ -656,7 +647,7 @@ export function PoliticianProfile() {
                       href={politician.website}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ fontSize: '0.8125rem', color: '#6B7280' }}
+                      style={{ fontSize: '0.8125rem', color: t.colors.muted }}
                     >
                       {politician.website.replace(/^https?:\/\//, '')}
                     </a>
@@ -723,7 +714,7 @@ export function PoliticianProfile() {
               </EncerradoBanner>
             )}
             {politician.status === 'AFASTADO' && (
-              <EncerradoBanner style={{ background: '#F59E0B12', borderColor: '#F59E0B30', color: '#B45309' }}>
+              <EncerradoBanner style={{ background: t.colors.warning + '12', borderColor: t.colors.warning + '30', color: t.colors.warning }}>
                 {MANDATOMETER_COPY.awayBanner}
               </EncerradoBanner>
             )}
@@ -743,27 +734,27 @@ export function PoliticianProfile() {
             <MandTitle>{MANDATOMETER_COPY.title}</MandTitle>
             <MandSub>{MANDATOMETER_COPY.subtitle(politician.name)}</MandSub>
             <MGrid>
-              <MCard $color="#6B7280">
-                <MValue $color="#6B7280">{m?.total ?? 0}</MValue>
+              <MCard $color={t.colors.muted}>
+                <MValue $color={t.colors.muted}>{m?.total ?? 0}</MValue>
                 <MLabel>Total</MLabel>
               </MCard>
-              <MCard $color="#2DC653">
-                <MValue $color="#2DC653">{m?.resolved ?? 0}</MValue>
+              <MCard $color={t.colors.positive}>
+                <MValue $color={t.colors.positive}>{m?.resolved ?? 0}</MValue>
                 <MLabel>Resolvidos</MLabel>
               </MCard>
-              <MCard $color="#3B82F6">
-                <MValue $color="#3B82F6">{m?.inProgress ?? 0}</MValue>
+              <MCard $color={t.colors.info}>
+                <MValue $color={t.colors.info}>{m?.inProgress ?? 0}</MValue>
                 <MLabel>Em andamento</MLabel>
               </MCard>
-              <MCard $color="#E63946">
-                <MValue $color="#E63946">{m?.open ?? 0}</MValue>
+              <MCard $color={t.colors.action}>
+                <MValue $color={t.colors.action}>{m?.open ?? 0}</MValue>
                 <MLabel>Sem resposta</MLabel>
-                <MBar $pct={ignoredPct} $color="#E63946" />
+                <MBar $pct={ignoredPct} $color={t.colors.action} />
               </MCard>
-              <MCard $color="#F59E0B">
-                <MValue $color="#F59E0B">{m?.disputed ?? 0}</MValue>
+              <MCard $color={t.colors.warning}>
+                <MValue $color={t.colors.warning}>{m?.disputed ?? 0}</MValue>
                 <MLabel>Contestados</MLabel>
-                <MBar $pct={disputedPct} $color="#F59E0B" />
+                <MBar $pct={disputedPct} $color={t.colors.warning} />
               </MCard>
             </MGrid>
 
@@ -777,7 +768,7 @@ export function PoliticianProfile() {
           </MandCard>
           </>
         ) : (
-          <Empty>Político não encontrado.</Empty>
+          <ProfileLoadError kind="politicians" error={isError ? error : { response: { status: 404 } }} onRetry={() => { void refetch() }} />
         )}
 
         {politician && (
@@ -792,20 +783,18 @@ export function PoliticianProfile() {
 
               <div style={{ marginTop: currentUser ? 20 : 0 }}>
                 {/* Abas principais: Relatos / Propostas */}
-                <MainTabs>
-                  <MainTab $active={activeTab === 'relatos'} onClick={() => setActiveTab('relatos')}>
-                    Relatos
-                  </MainTab>
-                  <MainTab $active={activeTab === 'propostas'} onClick={() => setActiveTab('propostas')}>
-                    Propostas
-                  </MainTab>
-                  <MainTab $active={activeTab === 'debates'} onClick={() => setActiveTab('debates')}>
-                    Debates {debates?.meta.total ? `(${debates.meta.total})` : ''}
-                  </MainTab>
-                </MainTabs>
+                <ProfileTabBar
+                  tabs={view.tabs}
+                  value={activeTab}
+                  onChange={setActiveTab}
+                  labels={{ reports: 'Relatos recebidos', debates: debates?.meta.total ? `Debates (${debates.meta.total})` : 'Debates' }}
+                />
+
+                {/* ── Aba Publicações ── */}
+                {activeTab === 'posts' && <ProfileOrgPosts orgId={politician.id} />}
 
                 {/* ── Aba Relatos ── */}
-                {activeTab === 'relatos' && (
+                {activeTab === 'reports' && (
                   <>
                     <SectionHeader>
                       <SectionTitle>Relatos direcionados</SectionTitle>
@@ -838,6 +827,8 @@ export function PoliticianProfile() {
                       <ReportList>
                         {[1, 2, 3].map((i) => <Skeleton key={i} style={{ height: 120 }} />)}
                       </ReportList>
+                    ) : reportsError ? (
+                      <ProfileLoadError list error={reportsErr} onRetry={() => { void refetchReports() }} />
                     ) : reports && reports.data.length > 0 ? (
                       <>
                         <ReportList>
@@ -948,7 +939,7 @@ export function PoliticianProfile() {
                 {activeTab === 'debates' && (
                   <>
                     {!debates?.data.length ? (
-                      <div style={{ textAlign: 'center', padding: '40px 0', color: '#6B7280', fontSize: '0.9375rem' }}>
+                      <div style={{ textAlign: 'center', padding: '40px 0', color: t.colors.muted, fontSize: '0.9375rem' }}>
                         Nenhum debate registrado ainda.
                       </div>
                     ) : (
@@ -960,8 +951,8 @@ export function PoliticianProfile() {
                             style={{ textDecoration: 'none' }}
                           >
                             <div style={{
-                              background: '#fff',
-                              border: '1px solid #e5e5e5',
+                              background: t.colors.white,
+                              border: `1px solid ${t.colors.border}`,
                               borderRadius: 10,
                               padding: '14px 18px',
                               display: 'flex',
@@ -970,10 +961,10 @@ export function PoliticianProfile() {
                               gap: 12,
                             }}>
                               <div>
-                                <p style={{ fontWeight: 700, fontSize: '0.9375rem', color: '#0D0D0D', marginBottom: 4 }}>
+                                <p style={{ fontWeight: 700, fontSize: '0.9375rem', color: t.colors.text, marginBottom: 4 }}>
                                   {d.title}
                                 </p>
-                                <p style={{ fontSize: '0.8125rem', color: '#6B7280' }}>
+                                <p style={{ fontSize: '0.8125rem', color: t.colors.muted }}>
                                   {new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d.scheduledFor))}
                                   {' · '}
                                   {d.participants.filter((p) => p.inviteStatus === 'CONFIRMED').map((p) => p.politician.name).join(' vs ')}
@@ -984,8 +975,8 @@ export function PoliticianProfile() {
                                 fontWeight: 700,
                                 padding: '3px 10px',
                                 borderRadius: 999,
-                                background: d.status === 'LIVE' ? '#E6394618' : '#1A1A2E12',
-                                color: d.status === 'LIVE' ? '#E63946' : '#1A1A2E',
+                                background: d.status === 'LIVE' ? t.colors.action + '18' : t.colors.primaryText + '14',
+                                color: d.status === 'LIVE' ? t.colors.action : t.colors.primaryText,
                                 whiteSpace: 'nowrap',
                               }}>
                                 {d.status === 'LIVE' ? '🔴 Ao Vivo' : d.status === 'SCHEDULED' ? 'Agendado' : 'Encerrado'}

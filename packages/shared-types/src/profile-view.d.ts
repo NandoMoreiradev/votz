@@ -233,7 +233,7 @@ export declare const ORG_REPORT_STATUS_FILTERS: readonly [{
     readonly label: "Contestados";
     readonly value: "DISPUTED";
 }];
-/** Filtros da lista de relatos de cada tipo de perfil. A API de empresa ainda não filtra por período. */
+/** Filtros da lista de relatos de cada tipo de perfil. */
 export declare function reportFilters(kind: ProfileKind): {
     status: readonly {
         label: string;
@@ -287,5 +287,13 @@ export declare const ORG_PROFILE_COPY: {
     readonly pressure: "Pressão";
     readonly pressurePoints: (score: number) => string;
     readonly emptyReports: (kind: ProfileKind, filtered: boolean) => "Nenhum relato direcionado a este político ainda." | "Nenhum relato com este status." | "Nenhum relato direcionado a esta entidade ainda." | "Nenhum relato direcionado a esta empresa ainda." | "Nenhum relato por aqui";
+};
+/** Textos de carregamento e erro das telas de perfil (os mesmos do celular). */
+export declare const PROFILE_LOAD_COPY: {
+    readonly openFailed: "Não foi possível abrir";
+    readonly listFailed: "Não foi possível carregar";
+    readonly retry: "Tentar novamente";
+    readonly notFound: Record<ProfileKind, string>;
+    readonly emptyPosts: "Nenhuma publicação ainda";
 };
 //# sourceMappingURL=profile-view.d.ts.map

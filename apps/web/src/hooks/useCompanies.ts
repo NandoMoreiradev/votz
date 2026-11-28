@@ -30,12 +30,12 @@ export function useCompany(id: string) {
   })
 }
 
-export function useCompanyReports(companyId: string, page = 1, status?: string) {
+export function useCompanyReports(companyId: string, page = 1, status?: string, from?: string) {
   return useQuery({
-    queryKey: ['company-reports', companyId, page, status],
+    queryKey: ['company-reports', companyId, page, status, from],
     queryFn: () =>
       api
-        .get<UserReportsResponse>(`/companies/${companyId}/reports`, { params: { page, limit: 10, status } })
+        .get<UserReportsResponse>(`/companies/${companyId}/reports`, { params: { page, limit: 10, status, from } })
         .then((r) => r.data),
     enabled: !!companyId,
     staleTime: 30_000,

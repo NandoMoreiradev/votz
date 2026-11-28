@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common'
+import { ReportStatus } from '@votz/shared-types'
 import { CompaniesRepository } from './companies.repository'
 import { StorageService } from '../storage/storage.service'
 import { ListCompaniesDto } from './dto/list-companies.dto'
@@ -24,19 +25,22 @@ export class CompaniesService {
   }
 
   async findById(id: string) {
-    const [company, stats, followersCount] = await Promise.all([
+    const [company, stats, monthlyVolume, followersCount] = await Promise.all([
       this.repo.findById(id),
       this.repo.stats(id),
+      this.repo.monthlyVolume(id),
       this.repo.countFollowers(id),
     ])
     if (!company) throw new NotFoundException('Company not found')
-    return { ...company, stats, followersCount }
+    return { ...company, stats, monthlyVolume, metrics: companyMetrics(stats), followersCount }
   }
 
-  async findReports(companyId: string, page: number, limit: number, status?: string) {
+  async findReports(companyId: string, page: number, limit: number, status?: string, from?: string) {
     const company = await this.repo.findById(companyId)
     if (!company) throw new NotFoundException('Company not found')
-    return this.repo.findReports(companyId, page, limit, status)
+    const fromDate = from ? new Date(from) : undefined
+    if (fromDate && Number.isNaN(fromDate.getTime())) throw new BadRequestException('Data inválida em "from"')
+    return this.repo.findReports(companyId, page, limit, status, fromDate)
   }
 
   async update(id: string, userId: string, dto: UpdateCompanyDto) {
@@ -100,4 +104,24 @@ export class CompaniesService {
     const existing = await this.repo.findFollow(userId, companyId)
     return { following: !!existing }
   }
+}
+
+/**
+ * Taxas da empresa com as mesmas fórmulas da entidade (entities.service.ts): respondidos,
+ * resolvidos, contestados, selo de confiança e classificação.
+ */
+export function companyMetrics(stats: { total: number; resolved: number; byStatus: Record<string, number> } | null | undefined) {
+  const total = stats?.total ?? 0
+  const resolved = stats?.resolved ?? 0
+  const open = stats?.byStatus?.[ReportStatus.OPEN] ?? 0
+  const disputed = stats?.byStatus?.[ReportStatus.DISPUTED] ?? 0
+  const responseRate = total > 0 ? Math.round(((total - open) / total) * 100) : 0
+  const resolutionRate = total > 0 ? Math.round((resolved / total) * 100) : 0
+  const contestationRate = resolved + disputed > 0 ? Math.round((disputed / (resolved + disputed)) * 100) : 0
+  const trustBadge = responseRate >= 70 && resolutionRate >= 50
+  const classification =
+    responseRate >= 80 && resolutionRate >= 60 ? 'Empresa Comprometida' :
+    responseRate >= 60 ? 'Empresa Regular' :
+    responseRate >= 30 ? 'Empresa Omissa' : 'Empresa em Alerta'
+  return { responseRate, resolutionRate, contestationRate, trustBadge, classification }
 }

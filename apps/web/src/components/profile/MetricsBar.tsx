@@ -1,4 +1,5 @@
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
+import { rateTone, type ProfileTone } from '@votz/shared-types'
 import { ProfileMetrics } from '../../types/api'
 
 const Grid = styled.div`
@@ -39,37 +40,22 @@ interface Props {
 }
 
 export function MetricsBar({ metrics }: Props) {
+  const theme = useTheme()
+  // Mesmos cortes do celular (rateTone em @votz/shared-types), com as cores do tema claro ou escuro.
+  const color = (tone: ProfileTone) =>
+    tone === 'positive' ? theme.colors.positive : tone === 'warning' ? theme.colors.warning : tone === 'action' ? theme.colors.action : theme.colors.text
   return (
     <Grid>
       <Cell>
-        <Value
-          $color={undefined}
-          style={{
-            color: metrics.responseRate >= 70 ? '#2DC653' : metrics.responseRate >= 40 ? '#F59E0B' : '#E63946',
-          }}
-        >
-          {metrics.responseRate}%
-        </Value>
+        <Value $color={color(rateTone(metrics.responseRate))}>{metrics.responseRate}%</Value>
         <Label>Respondidos</Label>
       </Cell>
       <Cell>
-        <Value
-          style={{
-            color: metrics.resolutionRate >= 70 ? '#2DC653' : metrics.resolutionRate >= 40 ? '#F59E0B' : '#E63946',
-          }}
-        >
-          {metrics.resolutionRate}%
-        </Value>
+        <Value $color={color(rateTone(metrics.resolutionRate))}>{metrics.resolutionRate}%</Value>
         <Label>Resolvidos</Label>
       </Cell>
       <Cell>
-        <Value
-          style={{
-            color: metrics.contestationRate <= 10 ? '#2DC653' : metrics.contestationRate <= 30 ? '#F59E0B' : '#E63946',
-          }}
-        >
-          {metrics.contestationRate}%
-        </Value>
+        <Value $color={color(rateTone(metrics.contestationRate, 'lowerIsBetter'))}>{metrics.contestationRate}%</Value>
         <Label>Contestados</Label>
       </Cell>
     </Grid>

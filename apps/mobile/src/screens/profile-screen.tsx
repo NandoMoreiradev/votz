@@ -254,16 +254,17 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       <TopCategories data={politician.mandatometer?.byCategory ?? []} title={MANDATOMETER_COPY.topCategoriesTitle} />
     </>}
     {entity && <>
-      <OrgPerformanceSection name={name} stats={entity.stats} entity={entity} />
+      <OrgPerformanceSection name={name} stats={entity.stats} metrics={entity.metrics} transparencyEntityId={entity.id} />
       <VotzScoreSection kind="entities" score={entity.votzScore} />
       <MonthlyVolume data={entity.monthlyVolume} title={ORG_PROFILE_COPY.volumeTitle} />
       <TopCategories data={entity.stats?.byCategory ?? []} title={ORG_PROFILE_COPY.topCategoriesTitle} />
       <SlaSection entitySla={entity.slaHours} />
     </>}
     {company && <>
-      <OrgPerformanceSection name={name} stats={company.stats} />
+      <OrgPerformanceSection name={name} stats={company.stats} metrics={company.metrics} />
       <BranchesSection branches={company.branches ?? []} />
       <VotzScoreSection kind="companies" score={company.votzScore} />
+      <MonthlyVolume data={company.monthlyVolume} title={ORG_PROFILE_COPY.volumeTitle} />
       <TopCategories data={company.stats?.byCategory ?? []} title={ORG_PROFILE_COPY.topCategoriesTitle} />
       {typeof company.slaHours === 'number' && <SlaSection companySla={company.slaHours} />}
     </>}

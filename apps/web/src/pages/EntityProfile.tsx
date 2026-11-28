@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import styled from 'styled-components'
+import styled, { useTheme } from 'styled-components'
 import { useParams, Link } from 'react-router-dom'
 import { Navbar } from '../components/layout/Navbar'
 import { socialCover } from '../components/ui/social'
@@ -11,6 +11,9 @@ import { PressureBar } from '../components/ui/PressureBar'
 import { useEntity, useEntityReports } from '../hooks/useEntities'
 import { useAuthStore } from '../store/auth.store'
 import { useProfileView } from '../hooks/useProfileView'
+import { ProfileLoadError } from '../components/profile/ProfileLoadError'
+import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
+import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
@@ -24,6 +27,7 @@ import {
   ORG_REPORT_STATUS_FILTERS as STATUS_TABS,
   REPORT_PERIOD_FILTERS as PERIOD_OPTIONS,
   ReportStatus,
+  type ProfileTab,
   formatCnpj,
   getCategoryLabel,
   periodToFrom,
@@ -136,7 +140,7 @@ const Logo = styled.div<{ $src: string | null }>`
   justify-content: center;
   font-size: 1.75rem;
   font-weight: 700;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   border: 1px solid ${({ theme }) => theme.colors.border};
 `
 
@@ -155,7 +159,7 @@ const LogoOverlay = styled.button`
   inset: 0;
   border-radius: ${({ theme }) => theme.radii.md};
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: ${({ theme }) => theme.colors.onAccent};
   font-size: 0.6875rem;
   font-weight: 600;
   border: none;
@@ -194,11 +198,11 @@ const Tag = styled.span<{ $variant?: 'type' | 'verified' | 'cnpj' }>`
   background: ${({ $variant, theme }) =>
     $variant === 'verified' ? theme.colors.positive + '18' :
     $variant === 'cnpj' ? theme.colors.neutral :
-    theme.colors.primary + '12'};
+    theme.colors.primaryText + '14'};
   color: ${({ $variant, theme }) =>
     $variant === 'verified' ? theme.colors.positive :
     $variant === 'cnpj' ? theme.colors.muted :
-    theme.colors.primary};
+    theme.colors.primaryText};
   ${({ $variant }) => $variant === 'cnpj' && 'font-family: "JetBrains Mono", monospace;'}
   text-transform: ${({ $variant }) => $variant === 'cnpj' ? 'none' : 'uppercase'};
   letter-spacing: ${({ $variant }) => $variant === 'cnpj' ? '0' : '0.04em'};
@@ -211,7 +215,7 @@ const Location = styled.span`
 
 const Website = styled.a`
   font-size: 0.875rem;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.primaryText};
   &:hover { text-decoration: underline; }
 `
 
@@ -302,7 +306,7 @@ const ScoreCircle = styled.div<{ $score: number }>`
   background: conic-gradient(
     ${({ $score, theme }) =>
       $score >= 70 ? theme.colors.positive :
-      $score >= 40 ? '#F59E0B' :
+      $score >= 40 ? theme.colors.warning :
       theme.colors.action} ${({ $score }) => $score * 3.6}deg,
     ${({ theme }) => theme.colors.border} 0
   );
@@ -317,7 +321,7 @@ const ScoreCircle = styled.div<{ $score: number }>`
     position: absolute;
     width: 58px;
     height: 58px;
-    background: #fff;
+    background: ${({ theme }) => theme.colors.white};
     border-radius: 50%;
   }
 `
@@ -375,7 +379,7 @@ const CatBar = styled.div<{ $pct: number }>`
     display: block;
     height: 100%;
     width: ${({ $pct }) => $pct}%;
-    background: ${({ theme }) => theme.colors.primary};
+    background: ${({ theme }) => theme.colors.primaryText};
     border-radius: 3px;
     transition: width 0.5s ease;
   }
@@ -434,14 +438,14 @@ const StatusTab = styled.button<{ $active: boolean }>`
   border-radius: ${({ theme }) => theme.radii.full};
   border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ $active, theme }) => $active ? theme.colors.primary : 'transparent'};
-  color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.muted};
+  color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.muted};
   font-size: 0.8125rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   cursor: pointer;
   transition: all 0.15s;
   &:hover {
-    border-color: ${({ theme }) => theme.colors.primary};
-    color: ${({ $active, theme }) => $active ? '#fff' : theme.colors.primary};
+    border-color: ${({ theme }) => theme.colors.primaryText};
+    color: ${({ $active, theme }) => $active ? theme.colors.onAccent : theme.colors.primaryText};
   }
 `
 
@@ -460,7 +464,7 @@ const ReportCard = styled(Link)`
   padding: 18px 20px;
   transition: all 0.15s;
   &:hover {
-    border-color: #c4c4c4;
+    border-color: ${({ theme }) => theme.colors.borderStrong};
     box-shadow: ${({ theme }) => theme.shadows.md};
     transform: translateY(-1px);
   }
@@ -495,7 +499,7 @@ const PageBtn = styled.button<{ $active?: boolean }>`
   border-radius: ${({ theme }) => theme.radii.md};
   border: 1px solid ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.border};
   background: ${({ theme, $active }) => $active ? theme.colors.primary : theme.colors.white};
-  color: ${({ theme, $active }) => $active ? '#fff' : theme.colors.text};
+  color: ${({ theme, $active }) => $active ? theme.colors.onAccent : theme.colors.text};
   font-size: 0.875rem; cursor: pointer; transition: all 0.15s;
   &:disabled { opacity: 0.4; cursor: not-allowed; }
 `
@@ -510,16 +514,16 @@ const FilterRow = styled.div`
 const PeriodTab = styled.button<{ $active: boolean }>`
   padding: 4px 11px;
   border-radius: ${({ theme }) => theme.radii.full};
-  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primary + '80' : theme.colors.border};
-  background: ${({ $active, theme }) => $active ? theme.colors.primary + '12' : 'transparent'};
-  color: ${({ $active, theme }) => $active ? theme.colors.primary : theme.colors.muted};
+  border: 1px solid ${({ $active, theme }) => $active ? theme.colors.primaryText + '80' : theme.colors.border};
+  background: ${({ $active, theme }) => $active ? theme.colors.primaryText + '14' : 'transparent'};
+  color: ${({ $active, theme }) => $active ? theme.colors.primaryText : theme.colors.muted};
   font-size: 0.75rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   cursor: pointer;
   transition: all 0.15s;
   &:hover {
-    border-color: ${({ theme }) => theme.colors.primary + '80'};
-    color: ${({ theme }) => theme.colors.primary};
+    border-color: ${({ theme }) => theme.colors.primaryText + '80'};
+    color: ${({ theme }) => theme.colors.primaryText};
   }
 `
 
@@ -554,14 +558,16 @@ function timeAgo(iso: string) {
 
 
 export function EntityProfile() {
+  const t = useTheme()
   const { id } = useParams<{ id: string }>()
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [periodDays, setPeriodDays] = useState(0)
   const { user: currentUser, activeContext } = useAuthStore()
 
-  const { data: entity, isLoading } = useEntity(id!)
-  const { data: reports, isLoading: loadingReports } = useEntityReports(
+  const [activeTab, setActiveTab] = useState<ProfileTab>('reports')
+  const { data: entity, isLoading, isError, error, refetch } = useEntity(id!)
+  const { data: reports, isLoading: loadingReports, isError: reportsError, error: reportsErr, refetch: refetchReports } = useEntityReports(
     id!, page, statusFilter || undefined, periodToFrom(periodDays),
   )
 
@@ -710,19 +716,19 @@ export function EntityProfile() {
                 <StatLabel>Total de relatos</StatLabel>
               </StatBox>
               <StatBox>
-                <StatValue $color="#E63946">{openCount}</StatValue>
+                <StatValue $color={t.colors.action}>{openCount}</StatValue>
                 <StatLabel>Em aberto</StatLabel>
-                <MiniBar $pct={stats?.total ? (openCount / stats.total) * 100 : 0} $color="#E63946" />
+                <MiniBar $pct={stats?.total ? (openCount / stats.total) * 100 : 0} $color={t.colors.action} />
               </StatBox>
               <StatBox>
-                <StatValue $color="#3B82F6">{inProgressCount}</StatValue>
+                <StatValue $color={t.colors.info}>{inProgressCount}</StatValue>
                 <StatLabel>Em andamento</StatLabel>
-                <MiniBar $pct={stats?.total ? (inProgressCount / stats.total) * 100 : 0} $color="#3B82F6" />
+                <MiniBar $pct={stats?.total ? (inProgressCount / stats.total) * 100 : 0} $color={t.colors.info} />
               </StatBox>
               <StatBox>
-                <StatValue $color="#2DC653">{stats?.resolved ?? 0}</StatValue>
+                <StatValue $color={t.colors.positive}>{stats?.resolved ?? 0}</StatValue>
                 <StatLabel>Resolvidos ({resolutionRate}%)</StatLabel>
-                <MiniBar $pct={resolutionRate} $color="#2DC653" />
+                <MiniBar $pct={resolutionRate} $color={t.colors.positive} />
               </StatBox>
             </StatsRow>
 
@@ -736,7 +742,7 @@ export function EntityProfile() {
           </StatsCard>
           </>
         ) : (
-          <Empty>Entidade não encontrada.</Empty>
+          <ProfileLoadError kind="entities" error={isError ? error : { response: { status: 404 } }} onRetry={() => { void refetch() }} />
         )}
 
         {entity && (
@@ -750,6 +756,9 @@ export function EntityProfile() {
               )}
 
               <div style={{ marginTop: currentUser ? 20 : 0 }}>
+                <ProfileTabBar tabs={view.tabs} value={activeTab} onChange={setActiveTab} labels={{ reports: 'Relatos recebidos' }} />
+                {activeTab === 'posts' && <ProfileOrgPosts orgId={entity.id} />}
+                {activeTab === 'reports' && (<>
                 <SectionHeader>
                   <SectionTitle>Relatos direcionados</SectionTitle>
                   <StatusTabs>
@@ -781,6 +790,8 @@ export function EntityProfile() {
                   <ReportList>
                     {[1, 2, 3].map((i) => <Skeleton key={i} style={{ height: 120 }} />)}
                   </ReportList>
+                ) : reportsError ? (
+                  <ProfileLoadError list error={reportsErr} onRetry={() => { void refetchReports() }} />
                 ) : reports && reports.data.length > 0 ? (
                   <>
                     <ReportList>
@@ -819,8 +830,9 @@ export function EntityProfile() {
                     )}
                   </>
                 ) : (
-                  <Empty>{ORG_PROFILE_COPY.emptyReports('entities', !!statusFilter)}</Empty>
+                  <Empty>{ORG_PROFILE_COPY.emptyReports('entities', !!statusFilter || !!periodDays)}</Empty>
                 )}
+                </>)}
               </div>
             </MainCol>
 

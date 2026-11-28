@@ -367,9 +367,11 @@ export interface Company {
     byStatus: Record<string, number>
     byCategory: CategoryStat[]
   }
+  monthlyVolume?: MonthlyVolumeDatum[]
+  metrics?: ProfileMetrics
 }
 
-export interface CompanyListItem extends Omit<Company, 'stats'> {}
+export interface CompanyListItem extends Omit<Company, 'stats' | 'monthlyVolume' | 'metrics'> {}
 
 export interface CompaniesResponse {
   data: CompanyListItem[]

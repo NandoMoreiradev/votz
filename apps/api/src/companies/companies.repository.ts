@@ -148,11 +148,12 @@ export class CompaniesRepository {
     return this.prisma.branch.delete({ where: { id: branchId } })
   }
 
-  async findReports(companyId: string, page: number, limit: number, status?: string) {
+  async findReports(companyId: string, page: number, limit: number, status?: string, from?: Date) {
     const where: Prisma.ReportWhereInput = {
       recipientType: 'COMPANY',
       recipientId: companyId,
       ...(status && { status: status as any }),
+      ...(from && { createdAt: { gte: from } }),
     }
     const [data, total] = await this.prisma.$transaction([
       this.prisma.report.findMany({
@@ -165,6 +166,32 @@ export class CompaniesRepository {
       this.prisma.report.count({ where }),
     ])
     return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } }
+  }
+
+  /** Relatos por mês nos últimos 12 meses (mesma conta da entidade). */
+  async monthlyVolume(companyId: string): Promise<{ month: string; count: number }[]> {
+    const since = new Date()
+    since.setMonth(since.getMonth() - 11)
+    since.setDate(1)
+    since.setHours(0, 0, 0, 0)
+
+    const reports = await this.prisma.report.findMany({
+      where: { recipientType: 'COMPANY', recipientId: companyId, createdAt: { gte: since } },
+      select: { createdAt: true },
+    })
+
+    const months: Record<string, number> = {}
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date()
+      d.setMonth(d.getMonth() - i)
+      months[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`] = 0
+    }
+    for (const r of reports) {
+      const d = new Date(r.createdAt)
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+      if (key in months) months[key]++
+    }
+    return Object.entries(months).map(([month, count]) => ({ month, count }))
   }
 
   async stats(companyId: string) {

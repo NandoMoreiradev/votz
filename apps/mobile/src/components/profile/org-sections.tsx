@@ -67,17 +67,19 @@ export function CompanyHeader({ company }: { company: CompanyDetail }) {
       {company.verified && <Tag label={ORG_PROFILE_COPY.verifiedFemale} tone="positive" />}
       {company.plan !== 'STARTER' && <Tag label={company.plan} tone="info" />}
       {!!cnpj && <Tag label={cnpj} mono />}
+      {company.metrics && <TrustBadge metrics={company.metrics} />}
     </View>
     {!!company.website && <WebsiteLink url={company.website} />}
   </View>
 }
 
 /** Bloco "Desempenho": números de relatos e, na entidade, taxas e indicadores públicos. */
-export function OrgPerformanceSection({ name, stats, entity }: { name: string; stats: EntityDetail['stats']; entity?: EntityDetail }) {
+export function OrgPerformanceSection({ name, stats, metrics, transparencyEntityId }: { name: string; stats: EntityDetail['stats']; metrics?: EntityDetail['metrics']; transparencyEntityId?: string }) {
   return <ProfileSection title={ORG_PROFILE_COPY.performanceTitle} subtitle={ORG_PROFILE_COPY.performanceSubtitle(name)}>
     <StatTiles tiles={orgPerformanceTiles(stats)} />
-    {entity?.metrics && <RateRow metrics={entity.metrics} labels={MANDATOMETER_COPY.rates} />}
-    {entity && <TransparencyCard orgType="ENTITY" orgId={entity.id} />}
+    {metrics && <RateRow metrics={metrics} labels={MANDATOMETER_COPY.rates} />}
+    {/* Indicadores públicos de atendimento só existem para entidade e político (a API de analytics não cobre empresa). */}
+    {transparencyEntityId && <TransparencyCard orgType="ENTITY" orgId={transparencyEntityId} />}
   </ProfileSection>
 }
 
