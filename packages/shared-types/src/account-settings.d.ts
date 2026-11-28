@@ -22,6 +22,7 @@ export declare const NOTIFICATION_SETTINGS_COPY: {
     readonly eventsTitle: "Tipos de alerta e horário de silêncio";
     readonly eventsDesc: "Defina o que importa para você e evite notificações de madrugada.";
     readonly quietLabel: "Não perturbe:";
+    readonly quietTitle: "Não perturbe";
     readonly quietOff: "Desligado";
     readonly quietFrom: (hour: number) => string;
     readonly quietUntil: (hour: number) => string;
@@ -66,6 +67,7 @@ export declare const ACCOUNT_SECURITY_COPY: {
         readonly openApp: "Abrir no autenticador";
         readonly copyKey: "Copiar chave";
         readonly copied: "Chave copiada.";
+        readonly copyCodes: "Copiar códigos";
         readonly codeLabel: "Código de 6 dígitos";
         readonly enableAction: "Ativar MFA";
         readonly enableFailed: "Código inválido. Tente novamente.";
