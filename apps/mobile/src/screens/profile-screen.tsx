@@ -20,6 +20,7 @@ import Clock from 'lucide-react-native/icons/clock'
 import Megaphone from 'lucide-react-native/icons/megaphone'
 import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
+import Lock from 'lucide-react-native/icons/lock'
 import { THEME_PREFERENCE_LABELS, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
@@ -127,6 +128,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
     ...(surveysEnabled
       ? [{ key: 'surveys', label: 'Pesquisa Votz', icon: <ClipboardCheck size={20} color={colors.primary} />, onPress: () => router.push('/pesquisas' as Href) }]
       : []),
+    { key: 'privacidade', label: 'Privacidade e dados', subtitle: 'Baixar seus dados ou encerrar a conta', icon: <Lock size={20} color={colors.primary} />, onPress: () => router.push('/privacidade' as Href) },
     { key: 'logout', label: 'Sair da conta', danger: true, icon: <LogOut size={20} color={colors.action} />, onPress: () => logout.mutate() },
   ]
 
