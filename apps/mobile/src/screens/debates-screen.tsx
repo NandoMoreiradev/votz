@@ -17,7 +17,7 @@ const EMPTY: Record<ListTab, string> = {
   LIVE: 'Nenhum debate ao vivo no momento.', SCHEDULED: 'Nenhum debate agendado.', ENDED: 'Nenhum debate encerrado ainda.',
 }
 
-function DebateRow({ debate }: { debate: Debate }) {
+export function DebateRow({ debate }: { debate: Debate }) {
   const { colors, theme } = useAppTheme()
   const names = debate.participants.filter((p) => p.inviteStatus === 'CONFIRMED').map((p) => p.politician.name)
   const when = new Date(debate.scheduledFor).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

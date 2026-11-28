@@ -51,3 +51,13 @@ export interface PropostaTimelineEvent {
     avatarUrl?: string | null
   }
 }
+
+/** Nome de cada situação da proposta, igual no web e no celular. */
+export const PROPOSTA_STATUS_LABELS: Record<PropostaStatus, string> = {
+  [PropostaStatus.DRAFT]: 'Rascunho',
+  [PropostaStatus.PRESENTED]: 'Apresentada',
+  [PropostaStatus.IN_VOTE]: 'Em votação',
+  [PropostaStatus.APPROVED]: 'Aprovada',
+  [PropostaStatus.REJECTED]: 'Rejeitada',
+  [PropostaStatus.ARCHIVED]: 'Arquivada',
+}

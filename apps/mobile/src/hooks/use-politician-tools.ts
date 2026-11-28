@@ -121,7 +121,7 @@ export interface MandateInboxResponse {
   pagination: { total: number; page: number; limit: number; totalPages: number }
 }
 
-export function usePropostas(params: { politicoId?: string; status?: string } = {}) {
+export function usePropostas(params: { politicoId?: string; status?: string } = {}, enabled = true) {
   const qs = new URLSearchParams({ limit: '30' })
   if (params.politicoId) qs.set('politicoId', params.politicoId)
   if (params.status) qs.set('status', params.status)
@@ -129,6 +129,7 @@ export function usePropostas(params: { politicoId?: string; status?: string } = 
     queryKey: ['propostas', params],
     queryFn: ({ signal }) => api<PropostasResponse>(`/propostas?${qs.toString()}`, { signal }),
     staleTime: 30_000,
+    enabled,
   })
 }
 

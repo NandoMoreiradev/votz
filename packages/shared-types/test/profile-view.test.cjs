@@ -88,3 +88,55 @@ test('abas: relatos primeiro nas páginas; empresa também publica', () => {
   assert.deepEqual(PROFILE_TABS.entities, ['reports', 'posts'])
   assert.deepEqual(PROFILE_TABS.companies, ['reports', 'posts'])
 })
+
+const { rateTone, mandateProgress, periodToFrom, mandatometerTiles, commitmentTiles, commitmentFacts, MANDATOMETER_COPY } = require('../src/profile-view')
+
+test('cor das taxas segue os mesmos cortes do web', () => {
+  assert.equal(rateTone(70), 'positive')
+  assert.equal(rateTone(69), 'warning')
+  assert.equal(rateTone(40), 'warning')
+  assert.equal(rateTone(39), 'action')
+  assert.equal(rateTone(10, 'lowerIsBetter'), 'positive')
+  assert.equal(rateTone(30, 'lowerIsBetter'), 'warning')
+  assert.equal(rateTone(31, 'lowerIsBetter'), 'action')
+})
+
+test('progresso do mandato vai de 0 a 100', () => {
+  const start = '2025-01-01T00:00:00Z'
+  const end = '2029-01-01T00:00:00Z'
+  assert.equal(mandateProgress(start, end, Date.parse('2024-06-01T00:00:00Z')), 0)
+  assert.equal(mandateProgress(start, end, Date.parse('2027-01-01T00:00:00Z')), 50)
+  assert.equal(mandateProgress(start, end, Date.parse('2030-01-01T00:00:00Z')), 100)
+  assert.equal(mandateProgress('lixo', end), 0)
+})
+
+test('filtro de período vira a data de início', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z')
+  assert.equal(periodToFrom(0, now), undefined)
+  assert.equal(periodToFrom(30, now), '2026-10-29T12:00:00.000Z')
+})
+
+test('Mandatômetro: cinco números, com barra só em sem resposta e contestados', () => {
+  const tiles = mandatometerTiles({ total: 10, resolved: 4, inProgress: 2, open: 3, disputed: 1 })
+  assert.deepEqual(tiles.map((t) => [t.label, t.value]), [['Total', 10], ['Resolvidos', 4], ['Em andamento', 2], ['Sem resposta', 3], ['Contestados', 1]])
+  assert.equal(tiles[3].pct, 30)
+  assert.equal(tiles[4].pct, 10)
+  assert.equal(mandatometerTiles(null)[3].pct, 0)
+})
+
+test('compromissos juntam desistência e abandono', () => {
+  const tiles = commitmentTiles({ total: 8, fulfilled: 3, inProgress: 2, overdue: 1, withdrawn: 1, abandoned: 1 })
+  assert.equal(tiles.at(-1).value, 2)
+})
+
+test('frases dos compromissos só aparecem quando têm base', () => {
+  const metrics = { commitmentRate: 60, confirmedRate: 80, disputesUpheldRate: 25 }
+  const c = { total: 5, fulfilled: 3, inProgress: 0, overdue: 0, withdrawn: 1, abandoned: 1 }
+  assert.equal(commitmentFacts({ resolved: 4, disputesUpheld: 1, commitments: c }, metrics).length, 3)
+  assert.deepEqual(commitmentFacts({ resolved: 0, disputesUpheld: 0, commitments: { ...c, inProgress: 5 } }, metrics), [])
+  assert.deepEqual(commitmentFacts({ resolved: 4 }, null), [])
+})
+
+test('aviso de mandato encerrado cita o mês do fim', () => {
+  assert.match(MANDATOMETER_COPY.endedBanner('2024-12-31T12:00:00Z'), /^Mandato encerrado em dez\. de 2024\./)
+})

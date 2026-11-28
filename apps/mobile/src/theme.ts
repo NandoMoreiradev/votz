@@ -3,6 +3,8 @@ export const lightTheme = {
   colors: {
     primary: '#1A1A2E', badgeBg: '#1A1A2E', onAccent: '#FFFFFF',
     action: '#E63946', positive: '#187A39',
+    // Andamento (azul) e alerta (âmbar), como no web; tons escuros o bastante para texto no claro.
+    info: '#1D4ED8', warning: '#B45309',
     background: '#FFFFFF', surface: '#FFFFFF', text: '#0D0D0D',
     soft: '#F4F5F7',
     muted: '#626779', border: '#E5E5EA', tint: '#FFF0F1',
@@ -18,6 +20,7 @@ export const darkTheme: typeof lightTheme = {
   colors: {
     primary: '#DCE3F0', badgeBg: '#23293A', onAccent: '#FFFFFF',
     action: '#F04D5A', positive: '#4ADE80',
+    info: '#60A5FA', warning: '#FBBF24',
     background: '#0A0C10', surface: '#11141C', text: '#F3F4F6',
     soft: '#181C27',
     muted: '#8E96A8', border: '#222736', tint: '#2E1A22',

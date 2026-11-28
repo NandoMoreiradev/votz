@@ -22,7 +22,15 @@ import { VolumeChart } from '../components/profile/VolumeChart'
 import { MetricsBar } from '../components/profile/MetricsBar'
 import { TrustBadge } from '../components/profile/TrustBadge'
 import { PublicTransparencyCard } from '../components/analytics/PublicTransparencyCard'
-import { ReportStatus } from '@votz/shared-types'
+import {
+  MANDATOMETER_COPY,
+  PROPOSTA_STATUS_FILTERS as PROPOSTA_STATUS_TABS,
+  REPORT_PERIOD_FILTERS as PERIOD_OPTIONS,
+  REPORT_STATUS_FILTERS as STATUS_TABS,
+  formatProfileMonth as formatDate,
+  mandateProgress,
+  periodToFrom,
+} from '@votz/shared-types'
 import { CategoryStat } from '../types/api'
 
 // ── Layout ──────────────────────────────────────────────────────────────────
@@ -510,13 +518,6 @@ const PCardFooter = styled.div` display: flex; gap: 12px; align-items: center; `
 const PCardStat = styled.span` font-size: 0.8125rem; color: ${({ theme }) => theme.colors.muted}; font-family: ${({ theme }) => theme.fonts.mono}; `
 const PCardDate = styled.span` font-size: 0.8125rem; color: ${({ theme }) => theme.colors.muted}; margin-left: auto; `
 
-const PROPOSTA_STATUS_TABS = [
-  { label: 'Todas', value: '' },
-  { label: 'Rascunhos', value: 'DRAFT' },
-  { label: 'Apresentadas', value: 'PRESENTED' },
-  { label: 'Em votação', value: 'IN_VOTE' },
-  { label: 'Aprovadas', value: 'APPROVED' },
-]
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -528,19 +529,6 @@ function timeAgo(iso: string) {
   return `${Math.floor(d / 30)}m`
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
-}
-
-function mandateProgress(start: string, end: string) {
-  const now = Date.now()
-  const s = new Date(start).getTime()
-  const e = new Date(end).getTime()
-  if (now <= s) return 0
-  if (now >= e) return 100
-  return Math.round(((now - s) / (e - s)) * 100)
-}
-
 const CAT_LABELS: Record<string, string> = {
   HEALTH: 'Saúde', MOBILITY: 'Mobilidade', SAFETY: 'Segurança', EDUCATION: 'Educação',
   SANITATION: 'Saneamento', HOUSING: 'Habitação', ENVIRONMENT: 'Meio Ambiente',
@@ -548,29 +536,10 @@ const CAT_LABELS: Record<string, string> = {
   CORRUPTION: 'Corrupção', ACCESSIBILITY: 'Acessibilidade', SOCIAL_WELFARE: 'Assistência Social', OTHER: 'Outro',
 }
 
-const STATUS_TABS = [
-  { label: 'Todos', value: '' },
-  { label: 'Abertos', value: ReportStatus.OPEN },
-  { label: 'Em andamento', value: ReportStatus.IN_PROGRESS },
-  { label: 'Resolvidos', value: ReportStatus.RESOLVED },
-]
 
 // ── Componente ───────────────────────────────────────────────────────────────
 
-const PERIOD_OPTIONS = [
-  { label: 'Todos', days: 0 },
-  { label: '30 dias', days: 30 },
-  { label: '3 meses', days: 90 },
-  { label: '6 meses', days: 180 },
-  { label: '1 ano', days: 365 },
-]
 
-function periodToFrom(days: number): string | undefined {
-  if (!days) return undefined
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString()
-}
 
 export function PoliticianProfile() {
   const { id } = useParams<{ id: string }>()
@@ -750,20 +719,20 @@ export function PoliticianProfile() {
             {/* Mandate status banner */}
             {politician.status === 'ENCERRADO' && (
               <EncerradoBanner>
-                Mandato encerrado em {formatDate(politician.termEnd)}. Os dados do Mandatômetro abaixo refletem o registro histórico do período de exercício.
+                {MANDATOMETER_COPY.endedBanner(politician.termEnd)}
               </EncerradoBanner>
             )}
             {politician.status === 'AFASTADO' && (
               <EncerradoBanner style={{ background: '#F59E0B12', borderColor: '#F59E0B30', color: '#B45309' }}>
-                Político afastado do exercício do mandato.
+                {MANDATOMETER_COPY.awayBanner}
               </EncerradoBanner>
             )}
 
             {/* Mandate progress */}
             <MandateProgress>
               <ProgressLabel>
-                <span>{politician.status === 'ENCERRADO' ? 'Período do mandato' : 'Progresso do mandato'}</span>
-                <span>{politician.status === 'ENCERRADO' ? 'Encerrado' : `${termPct}% cumprido`}</span>
+                <span>{politician.status === 'ENCERRADO' ? MANDATOMETER_COPY.progressEnded : MANDATOMETER_COPY.progressActive}</span>
+                <span>{politician.status === 'ENCERRADO' ? MANDATOMETER_COPY.ended : MANDATOMETER_COPY.progressDone(termPct)}</span>
               </ProgressLabel>
               <ProgressTrack $pct={termPct} />
             </MandateProgress>
@@ -771,8 +740,8 @@ export function PoliticianProfile() {
           </HeaderCard>
 
           <MandCard>
-            <MandTitle>Mandatômetro</MandTitle>
-            <MandSub>Como {politician.name} tem respondido aos relatos dos cidadãos.</MandSub>
+            <MandTitle>{MANDATOMETER_COPY.title}</MandTitle>
+            <MandSub>{MANDATOMETER_COPY.subtitle(politician.name)}</MandSub>
             <MGrid>
               <MCard $color="#6B7280">
                 <MValue $color="#6B7280">{m?.total ?? 0}</MValue>
