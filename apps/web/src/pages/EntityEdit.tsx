@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import styled from 'styled-components'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
-import { EntityType } from '@votz/shared-types'
+import { ENTITY_EDIT_COPY as COPY, ENTITY_SLA_CATEGORIES as SLA_CATEGORIES, ENTITY_TYPE_EDIT_OPTIONS as ENTITY_TYPE_OPTIONS, EntityType, entityEditError, entityEditPayload, type EntityEditForm } from '@votz/shared-types'
 import { PageNavbar } from '../components/layout/StudioEmbed'
 import { Button } from '../components/ui/Button'
 import { useAuthStore } from '../store/auth.store'
@@ -195,26 +195,6 @@ const ForbiddenBox = styled.div`
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
-const ENTITY_TYPE_OPTIONS = [
-  { value: EntityType.CITY_HALL,      label: 'Prefeitura' },
-  { value: EntityType.HOSPITAL,       label: 'Hospital / UBS' },
-  { value: EntityType.CONCESSIONAIRE, label: 'Concessionária' },
-  { value: EntityType.AUTARCHY,       label: 'Autarquia' },
-  { value: EntityType.SECRETARIAT,    label: 'Secretaria' },
-  { value: EntityType.OTHER,          label: 'Órgão público' },
-]
-
-const SLA_CATEGORIES = [
-  { key: 'HEALTH',         label: 'Saúde' },
-  { key: 'MOBILITY',       label: 'Mobilidade' },
-  { key: 'SAFETY',         label: 'Segurança' },
-  { key: 'EDUCATION',      label: 'Educação' },
-  { key: 'SANITATION',     label: 'Saneamento' },
-  { key: 'HOUSING',        label: 'Habitação' },
-  { key: 'INFRASTRUCTURE', label: 'Infraestrutura' },
-  { key: 'OTHER',          label: 'Outros' },
-]
-
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function EntityEdit() {
@@ -236,6 +216,7 @@ export function EntityEdit() {
   const [state, setState] = useState('')
   const [website, setWebsite] = useState('')
   const [slaHours, setSlaHours] = useState<Record<string, string>>({})
+  const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!entity) return
@@ -260,9 +241,9 @@ export function EntityEdit() {
     onSuccess: ({ url }) => {
       setPendingLogoUrl(url)
       setLogoPreview(url)
-      setUploadStatus({ msg: 'Logo enviada.', error: false })
+      setUploadStatus({ msg: COPY.logoSent, error: false })
     },
-    onError: () => setUploadStatus({ msg: 'Falha ao enviar logo. Tente novamente.', error: true }),
+    onError: () => setUploadStatus({ msg: COPY.logoFailed, error: true }),
   })
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -282,20 +263,12 @@ export function EntityEdit() {
     e.preventDefault()
     if (!entity) return
 
-    const payload: Record<string, unknown> = {}
-    if (legalName.trim() !== entity.legalName) payload.legalName = legalName.trim()
-    if (type !== entity.type) payload.type = type
-    if (city.trim() !== (entity.city ?? '')) payload.city = city.trim() || undefined
-    if (state.trim() !== (entity.state ?? '')) payload.state = state.trim().toUpperCase()
-    if (website.trim() !== (entity.website ?? '')) payload.website = website.trim() || undefined
-    if (pendingLogoUrl) payload.logoUrl = pendingLogoUrl
-
-    const parsedSla: Record<string, number> = {}
-    for (const [k, v] of Object.entries(slaHours)) {
-      const n = parseInt(v, 10)
-      if (!isNaN(n) && n > 0) parsedSla[k] = n
-    }
-    if (Object.keys(parsedSla).length > 0) payload.slaHours = parsedSla
+    // Mesmas regras do celular (packages/shared-types/src/org-admin.ts).
+    const form: EntityEditForm = { legalName, type, city, state, website, slaHours, logoUrl: pendingLogoUrl }
+    const problem = entityEditError(form)
+    setFormError(problem)
+    if (problem) return
+    const payload = entityEditPayload(entity, form)
 
     if (Object.keys(payload).length === 0) {
       navigate(`/entidade/${id}`)
@@ -326,8 +299,8 @@ export function EntityEdit() {
           <BackLink to={`/entidade/${id}`}>← Voltar</BackLink>
           <ForbiddenBox>
             {!entity
-              ? 'Entidade não encontrada.'
-              : 'Você não tem permissão para editar este perfil.'}
+              ? COPY.notFound
+              : COPY.forbidden}
           </ForbiddenBox>
         </Content>
       </Page>
@@ -339,7 +312,7 @@ export function EntityEdit() {
       <PageNavbar />
       <Content>
         <BackLink to={`/entidade/${id}`}>← Voltar ao perfil</BackLink>
-        <PageTitle>Editar perfil</PageTitle>
+        <PageTitle>{COPY.title}</PageTitle>
 
         <Card>
           <form onSubmit={handleSubmit} style={{ display: 'contents' }}>
@@ -376,7 +349,7 @@ export function EntityEdit() {
             <SectionTitle>Dados da entidade</SectionTitle>
 
             <Field>
-              <Label htmlFor="legalName">Razão social</Label>
+              <Label htmlFor="legalName">{COPY.legalName}</Label>
               <Input
                 id="legalName"
                 value={legalName}
@@ -388,7 +361,7 @@ export function EntityEdit() {
             </Field>
 
             <Field>
-              <Label htmlFor="type">Tipo</Label>
+              <Label htmlFor="type">{COPY.type}</Label>
               <Select
                 id="type"
                 value={type}
@@ -405,7 +378,7 @@ export function EntityEdit() {
 
             <TwoCol>
               <Field>
-                <Label htmlFor="city">Cidade</Label>
+                <Label htmlFor="city">{COPY.city}</Label>
                 <Input
                   id="city"
                   value={city}
@@ -415,7 +388,7 @@ export function EntityEdit() {
                 />
               </Field>
               <Field>
-                <Label htmlFor="state">Estado (UF)</Label>
+                <Label htmlFor="state">{COPY.state}</Label>
                 <Input
                   id="state"
                   value={state}
@@ -431,7 +404,7 @@ export function EntityEdit() {
             <SectionTitle>Online</SectionTitle>
 
             <Field>
-              <Label htmlFor="website">Site oficial</Label>
+              <Label htmlFor="website">{COPY.website}</Label>
               <Input
                 id="website"
                 type="url"
@@ -442,7 +415,7 @@ export function EntityEdit() {
             </Field>
 
             {/* SLA */}
-            <SectionTitle>Prazo de resposta (horas por categoria)</SectionTitle>
+            <SectionTitle>{COPY.slaTitle}</SectionTitle>
 
             <SlaGrid>
               {SLA_CATEGORIES.map(({ key, label }) => (
@@ -462,8 +435,9 @@ export function EntityEdit() {
               ))}
             </SlaGrid>
 
+            {formError && <ErrorMsg role="alert">{formError}</ErrorMsg>}
             {updateMut.isError && (
-              <ErrorMsg>Erro ao salvar. Verifique os campos e tente novamente.</ErrorMsg>
+              <ErrorMsg>{COPY.saveFailed}</ErrorMsg>
             )}
 
             <Button
@@ -472,7 +446,7 @@ export function EntityEdit() {
               fullWidth
               disabled={updateMut.isPending || uploadMut.isPending}
             >
-              {updateMut.isPending ? 'Salvando...' : 'Salvar alterações'}
+              {updateMut.isPending ? COPY.saving : COPY.save}
             </Button>
           </form>
         </Card>

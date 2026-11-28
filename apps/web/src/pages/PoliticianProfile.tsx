@@ -18,6 +18,7 @@ import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
 import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
+import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, ownerShortcuts } from '@votz/shared-types'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
 import { PropostaStatusBadge } from '../components/ui/Badge'
@@ -683,9 +684,9 @@ export function PoliticianProfile() {
                       Painel de dados
                     </ReportCta>
                   )}
-                  {view.showNewProposal && (
+                  {ownerShortcuts('politicians', view).includes('new-proposal') && (
                     <ReportCta to="/proposta/nova" $variant="positive">
-                      + Nova proposta
+                      {OWNER_SHORTCUT_LABELS['new-proposal']}
                     </ReportCta>
                   )}
                   {view.showMessage && <PageMessageButton orgType="POLITICIAN" orgId={politician.id} />}
@@ -694,7 +695,7 @@ export function PoliticianProfile() {
                       to={`/reivindicar/politico/${politician.id}`}
                       $variant="outline"
                     >
-                      Reivindicar perfil
+                      {CLAIM_COPY.button}
                     </ReportCta>
                   )}
                 </CtaRow>
@@ -702,7 +703,7 @@ export function PoliticianProfile() {
                   <p style={{ margin: '8px 0 0', fontSize: '0.8125rem' }}>{view.report.disabledReason}</p>
                 )}
                 {view.showSwitchPrompt && (
-                    <OrgContextPrompt orgName={politician.name} actionLabel="responder ou criar propostas" />
+                    <OrgContextPrompt orgName={politician.name} kind="politicians" />
                   )}
               </Info>
             </HeaderTop>

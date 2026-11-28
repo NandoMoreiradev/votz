@@ -7,15 +7,11 @@ import { Button } from '../components/ui/Button'
 import { useAuthStore } from '../store/auth.store'
 import { api } from '../lib/api'
 import { Politician } from '../types/api'
+import { CLAIM_COPY, CLAIM_DOC_TYPES, CLAIM_NOTE_MAX, ENTITY_TYPE_LABELS, claimDocError, claimRequestBody, CLAIM_DOC_UPLOAD_PATH } from '@votz/shared-types'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type OrgType = 'entidade' | 'politico'
-type RequestType = 'ENTITY' | 'POLITICIAN'
-
-function toRequestType(orgType: OrgType): RequestType {
-  return orgType === 'politico' ? 'POLITICIAN' : 'ENTITY'
-}
 
 // ── Styled (padrão MyProfile / RequestRegistration) ───────────────────────────
 
@@ -103,12 +99,11 @@ const InfoBox = styled.div<{ $variant: 'info' | 'success' | 'error' }>`
   border-radius: ${({ theme }) => theme.radii.md};
   font-size: 0.875rem;
   line-height: 1.5;
-  background: ${({ $variant }) =>
-    $variant === 'success' ? '#dcfce7' :
-    $variant === 'error'   ? '#fee2e2' : '#eff6ff'};
-  color: ${({ $variant }) =>
-    $variant === 'success' ? '#14532d' :
-    $variant === 'error'   ? '#7f1d1d' : '#1e3a8a'};
+  ${({ $variant, theme }) => {
+    const tone = $variant === 'success' ? theme.colors.positive : $variant === 'error' ? theme.colors.action : theme.colors.info
+    return `background: ${tone}14; border: 1px solid ${tone}40;`
+  }}
+  color: ${({ theme }) => theme.colors.text};
 `
 
 const Field = styled.div`
@@ -121,6 +116,15 @@ const Label = styled.label`
   font-size: 0.875rem;
   font-weight: ${({ theme }) => theme.fontWeights.medium};
   color: ${({ theme }) => theme.colors.text};
+`
+
+const Required = styled.span`
+  color: ${({ theme }) => theme.colors.action};
+`
+
+const Optional = styled.span`
+  font-weight: 400;
+  color: ${({ theme }) => theme.colors.muted};
 `
 
 const Hint = styled.span`
@@ -155,7 +159,7 @@ const FileDropZone = styled.label<{ $hasFile: boolean; $error?: boolean }>`
   border: 2px dashed ${({ $hasFile, $error, theme }) =>
     $error ? theme.colors.action : $hasFile ? theme.colors.positive : theme.colors.border};
   border-radius: ${({ theme }) => theme.radii.md};
-  background: ${({ $hasFile }) => $hasFile ? '#f0fdf4' : 'transparent'};
+  background: ${({ $hasFile, theme }) => $hasFile ? `${theme.colors.positive}14` : 'transparent'};
   cursor: pointer;
   text-align: center;
   transition: all 0.15s;
@@ -191,19 +195,18 @@ function DocUpload({ label, hint, required, value, onChange }: DocUploadProps) {
 
   async function handleFile(file: File) {
     setError('')
-    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
-    if (!allowed.includes(file.type)) { setError('Use JPEG, PNG, WebP ou PDF'); return }
-    if (file.size > 10 * 1024 * 1024) { setError('Arquivo maior que 10 MB'); return }
+    const problem = claimDocError(file.type, file.size)
+    if (problem) { setError(problem); return }
 
     setUploading(true)
     setFileName(file.name)
     try {
       const form = new FormData()
       form.append('file', file)
-      const { data } = await api.post<{ key: string }>('/storage/upload/verification-doc', form)
+      const { data } = await api.post<{ key: string }>(CLAIM_DOC_UPLOAD_PATH, form)
       onChange(data.key)
     } catch {
-      setError('Erro ao enviar. Tente novamente.')
+      setError(CLAIM_COPY.uploadFailed)
       setFileName('')
       onChange(null)
     } finally {
@@ -215,28 +218,28 @@ function DocUpload({ label, hint, required, value, onChange }: DocUploadProps) {
     <Field>
       <Label>
         {label}
-        {required && <span style={{ color: '#E63946' }}> *</span>}
+        {required && <Required> *</Required>}
       </Label>
       {hint && <Hint>{hint}</Hint>}
       <FileDropZone $hasFile={!!value} $error={!!error} onClick={() => inputRef.current?.click()}>
         {uploading ? (
-          <FileText $muted>Enviando…</FileText>
+          <FileText $muted>{CLAIM_COPY.uploading}</FileText>
         ) : value ? (
           <>
-            <FileText>✓ {fileName || 'Arquivo enviado'}</FileText>
-            <FileText $muted>Clique para substituir</FileText>
+            <FileText>✓ {fileName || CLAIM_COPY.sent}</FileText>
+            <FileText $muted>{CLAIM_COPY.replace}</FileText>
           </>
         ) : (
           <>
-            <FileText>Clique para selecionar</FileText>
-            <FileText $muted>JPEG, PNG, WebP ou PDF · máx. 10 MB</FileText>
+            <FileText>{CLAIM_COPY.pick}</FileText>
+            <FileText $muted>{CLAIM_COPY.formats}</FileText>
           </>
         )}
       </FileDropZone>
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept={CLAIM_DOC_TYPES.join(',')}
         style={{ display: 'none' }}
         onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f) }}
       />
@@ -253,7 +256,7 @@ export function ClaimProfile() {
   const user = useAuthStore((s) => s.user)
 
   const isPolitician = type === 'politico'
-  const requestType  = toRequestType(type!)
+  const claimKind = isPolitician ? 'politicians' as const : 'entities' as const
   const profilePath  = `/${type}/${id}`
 
   // Busca dados do perfil para exibir no card
@@ -271,17 +274,8 @@ export function ClaimProfile() {
 
   const mutation = useMutation({
     mutationFn: () =>
-      api.post('/registration-requests', {
-        type: requestType,
-        claimTargetId: id,
-        payload: {
-          documents: {
-            ...(selfieWithId && { selfieWithId }),
-            ...(secondDoc    && { secondDoc }),
-          },
-        },
-        note: note || undefined,
-      }).then((r) => r.data),
+      // Mesmo corpo do celular (packages/shared-types/src/org-admin.ts).
+      api.post('/registration-requests', claimRequestBody(claimKind, id!, { selfieWithId, secondDoc }, note)).then((r) => r.data),
     onSuccess: () => setSuccess(true),
   })
 
@@ -290,10 +284,10 @@ export function ClaimProfile() {
       <Page>
         <Navbar />
         <Content>
-          <BackLink to={profilePath}>← Voltar ao perfil</BackLink>
+          <BackLink to={profilePath}>← {CLAIM_COPY.back}</BackLink>
           <InfoBox $variant="error">
-            Você precisa estar logado para reivindicar um perfil.{' '}
-            <Link to={`/entrar?redirect=/reivindicar/${type}/${id}`}>Entrar</Link>
+            {CLAIM_COPY.loginNeeded}{' '}
+            <Link to={`/entrar?redirect=/reivindicar/${type}/${id}`}>{CLAIM_COPY.login}</Link>
           </InfoBox>
         </Content>
       </Page>
@@ -306,7 +300,7 @@ export function ClaimProfile() {
         <Navbar />
         <Content>
           <InfoBox $variant="success">
-            ✓ Solicitação enviada! Nossa equipe vai revisar em até 48 horas. Você receberá um e-mail com o resultado.
+            ✓ {CLAIM_COPY.success}
           </InfoBox>
           <div style={{ marginTop: 16 }}>
             <Button variant="outline" as={Link as any} to="/minhas-solicitacoes">
@@ -325,18 +319,17 @@ export function ClaimProfile() {
   const profileMeta = profile
     ? isPolitician
       ? `${profile.office} · ${profile.party?.abbreviation} · ${profile.state}`
-      : `${profile.type} · ${[profile.city, profile.state].filter(Boolean).join(', ')}`
+      : `${ENTITY_TYPE_LABELS[profile.type] ?? profile.type} · ${[profile.city, profile.state].filter(Boolean).join(', ')}`
     : ''
 
   return (
     <Page>
       <Navbar />
       <Content>
-        <BackLink to={profilePath}>← Voltar ao perfil</BackLink>
-        <PageTitle>Reivindicar perfil</PageTitle>
+        <BackLink to={profilePath}>← {CLAIM_COPY.back}</BackLink>
+        <PageTitle>{CLAIM_COPY.title}</PageTitle>
         <PageDesc>
-          Comprove que você representa este{isPolitician ? ' político' : 'a entidade'} enviando os documentos abaixo.
-          Nossa equipe revisa em até 48 horas. Após aprovação, você terá acesso completo para gerenciar o perfil e responder relatos.
+          {CLAIM_COPY.description(claimKind)}
         </PageDesc>
 
         {/* Card do perfil que está sendo reivindicado */}
@@ -347,43 +340,39 @@ export function ClaimProfile() {
 
         <Card>
           <InfoBox $variant="info">
-            Todos os documentos são armazenados com segurança e visíveis apenas pela equipe de moderação do Votz.
+            {CLAIM_COPY.secure}
           </InfoBox>
 
-          <SectionTitle>Documentos de verificação</SectionTitle>
+          <SectionTitle>{CLAIM_COPY.docsTitle}</SectionTitle>
 
           <DocUpload
-            label="Selfie segurando o RG ou CNH"
-            hint="Foto do rosto + documento aberto ao lado, bem iluminada."
+            label={CLAIM_COPY.selfieLabel}
+            hint={CLAIM_COPY.selfieHint}
             required
             value={selfieWithId}
             onChange={setSelfieWithId}
           />
 
           <DocUpload
-            label={isPolitician
-              ? 'Título de Eleitor ou comprovante de mandato'
-              : 'CNPJ na Receita Federal, portaria de nomeação ou credencial oficial'}
-            hint={isPolitician
-              ? 'Frente do título ou comprovante de situação eleitoral.'
-              : 'Documento que comprove sua representação desta entidade.'}
+            label={CLAIM_COPY.secondDocLabel(claimKind)}
+            hint={CLAIM_COPY.secondDocHint(claimKind)}
             value={secondDoc}
             onChange={setSecondDoc}
           />
 
           <Field>
-            <Label>Contexto adicional <span style={{ fontWeight: 400, color: '#6B7280' }}>(opcional)</span></Label>
+            <Label>{CLAIM_COPY.noteLabel} <Optional>{CLAIM_COPY.noteOptional}</Optional></Label>
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              maxLength={500}
-              placeholder="Cargo, vínculo, link para página oficial, etc."
+              maxLength={CLAIM_NOTE_MAX}
+              placeholder={CLAIM_COPY.notePlaceholder}
             />
           </Field>
 
           {mutation.isError && (
             <ErrorMsg>
-              {(mutation.error as any)?.response?.data?.message ?? 'Erro ao enviar. Tente novamente.'}
+              {(mutation.error as any)?.response?.data?.message ?? CLAIM_COPY.submitFailed}
             </ErrorMsg>
           )}
 
@@ -393,7 +382,7 @@ export function ClaimProfile() {
             disabled={!selfieWithId || mutation.isPending}
             onClick={() => mutation.mutate()}
           >
-            {mutation.isPending ? 'Enviando…' : 'Enviar solicitação'}
+            {mutation.isPending ? CLAIM_COPY.submitting : CLAIM_COPY.submit}
           </Button>
         </Card>
       </Content>

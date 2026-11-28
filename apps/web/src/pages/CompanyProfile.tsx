@@ -673,7 +673,7 @@ export function CompanyProfile() {
                   )}
                 </CtaRow>
                 {view.showSwitchPrompt && (
-                  <OrgContextPrompt orgName={company.tradeName} actionLabel="responder ou gerenciar" />
+                  <OrgContextPrompt orgName={company.tradeName} kind="companies" />
                 )}
               </HeaderInfo>
             </HeaderTop>

@@ -4,6 +4,7 @@ import { Button } from './Button'
 import { ProfileSelectModal } from './ProfileSelectModal'
 import { useAuthStore } from '../../store/auth.store'
 import { useMyProfiles, useSwitchContext } from '../../hooks/useAuth'
+import { ORG_SWITCH_COPY, type ProfileKind } from '@votz/shared-types'
 
 const NoticeBox = styled.div`
   margin-top: 12px;
@@ -27,9 +28,12 @@ const NoticeText = styled.span`
 interface OrgContextPromptProps {
   orgName: string
   actionLabel?: string
+  /** Página de perfil: o texto vem das regras compartilhadas com o celular. */
+  kind?: ProfileKind
 }
 
-export function OrgContextPrompt({ orgName, actionLabel = 'responder' }: OrgContextPromptProps) {
+export function OrgContextPrompt({ orgName, actionLabel, kind }: OrgContextPromptProps) {
+  const action = actionLabel ?? ORG_SWITCH_COPY.action(kind ?? 'users')
   const { user, sessionReady } = useAuthStore()
   const { data: profiles } = useMyProfiles(!!user && sessionReady)
   const { mutate: switchContext, isPending, isError } = useSwitchContext()
@@ -57,10 +61,10 @@ export function OrgContextPrompt({ orgName, actionLabel = 'responder' }: OrgCont
     <>
       <NoticeBox>
         <NoticeText>
-          Para {actionLabel} como <strong>{orgName}</strong>, troque de perfil.
+          Para {action} como <strong>{orgName}</strong>, troque de perfil.
         </NoticeText>
         <Button type="button" size="sm" variant="outline" onClick={() => setShowModal(true)}>
-          Trocar perfil
+          {ORG_SWITCH_COPY.button}
         </Button>
       </NoticeBox>
 
