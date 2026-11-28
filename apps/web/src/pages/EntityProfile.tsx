@@ -15,7 +15,7 @@ import { ProfileLoadError } from '../components/profile/ProfileLoadError'
 import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
 import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
-import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, ownerShortcuts } from '@votz/shared-types'
+import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, PROFILE_ACTION_COPY, ownerShortcuts } from '@votz/shared-types'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
 import { VolumeChart } from '../components/profile/VolumeChart'
@@ -674,12 +674,12 @@ export function EntityProfile() {
                 <CtaRow>
                   {view.showFollow && <FollowButton targetType="ENTITY" targetId={entity.id} />}
                   <ReportCta to={`/novo?recipientType=ENTITY&recipientId=${entity.id}&recipientName=${encodeURIComponent(entity.legalName)}`}>
-                    + Criar relato
+                    {PROFILE_ACTION_COPY.report}
                   </ReportCta>
                   {view.showMessage && <PageMessageButton orgType="ENTITY" orgId={entity.id} />}
                   {isOwner && (
                     <ReportCta to={`/entidade/${entity.id}/editar`} $variant="outline">
-                      Editar perfil
+                      {PROFILE_ACTION_COPY.edit}
                     </ReportCta>
                   )}
                   {view.showOwnerShortcuts && (

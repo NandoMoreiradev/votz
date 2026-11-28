@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, Share, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { router, type Href } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
@@ -23,7 +23,7 @@ import LogOut from 'lucide-react-native/icons/log-out'
 import KeyRound from 'lucide-react-native/icons/key-round'
 import Bell from 'lucide-react-native/icons/bell'
 import Camera from 'lucide-react-native/icons/camera'
-import { CLAIM_COPY, MANDATOMETER_COPY, ORG_PROFILE_COPY, ORG_SWITCH_COPY, OWNER_SHORTCUT_LABELS, PROFILE_IMAGE_COPY, PROFILE_TAB_LABELS, ownerShortcuts, type OwnerShortcutId, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
+import { CLAIM_COPY, INVITE_COPY, PROFILE_ACTION_COPY, citizenStats, inviteMessage, inviteUrl, profileTabLabel, MANDATOMETER_COPY, ORG_PROFILE_COPY, ORG_SWITCH_COPY, OWNER_SHORTCUT_LABELS, PROFILE_IMAGE_COPY, ownerShortcuts, type OwnerShortcutId, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
 import { ActionSheet, type SheetItem } from '../components/action-sheet'
@@ -178,6 +178,15 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
     { key: 'logout', label: 'Sair da conta', danger: true, icon: <LogOut size={20} color={colors.action} />, onPress: () => logout.mutate() },
   ]
 
+  // Números do cabeçalho: cidadão com a lista compartilhada com o web; páginas institucionais com o que a API devolve.
+  const orgStatList = [
+    { key: 'followers', label: profileData?.followersCount === 1 ? 'Seguidor' : 'Seguidores', value: profileData?.followersCount },
+    { key: 'posts', label: 'Publicações', value: posts.data?.pages[0]?.meta.total },
+    { key: 'reports', label: 'Relatos recebidos', value: orgStats?.total ?? politician?.mandatometer?.total ?? reports.data?.pages[0]?.meta.total },
+    ...(typeof profileData?.votzScore === 'number' && !entity && !company ? [{ key: 'score', label: 'Votz Score', value: profileData.votzScore }] : []),
+  ].map((stat) => ({ key: stat.key, label: stat.label, value: typeof stat.value === 'number' ? stat.value.toLocaleString('pt-BR') : '—' }))
+  const stats = kind === 'users' && profileData ? citizenStats(profileData, posts.data?.pages[0]?.meta.total) : orgStatList
+
   const header = profileData && <>
     {own && activeContext && (
       <View
@@ -236,8 +245,8 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         </View>
         <View style={{ paddingTop: 12, flexShrink: 1, alignItems: 'flex-end' }}>
           {view.isManager
-            ? <Button title="Editar perfil" secondary onPress={() => router.push(editHref)} />
-            : view.showFollow && <Button title={following.data?.following ? 'Seguindo' : 'Seguir'} secondary={!!following.data?.following} loading={toggle.isPending || following.isLoading} disabled={!!user && following.isError} onPress={() => user ? toggle.mutate() : router.push('/login')} />}
+            ? <Button title={PROFILE_ACTION_COPY.edit} secondary onPress={() => router.push(editHref)} />
+            : view.showFollow && <Button title={following.data?.following ? PROFILE_ACTION_COPY.following : PROFILE_ACTION_COPY.follow} secondary={!!following.data?.following} loading={toggle.isPending || following.isLoading} disabled={!!user && following.isError} onPress={() => user ? toggle.mutate() : router.push('/login')} />}
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}><Text style={{ fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28, color: colors.primary, flexShrink: 1 }}>{name}</Text>{profileData.verified && <BadgeCheck size={18} color={colors.action} />}</View>
@@ -246,11 +255,13 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       {!!(profileData.bio || profileData.description) && <Text style={[styles.text, { color: colors.text, marginTop: 10 }]}>{profileData.bio || profileData.description}</Text>}
       {own && !profileData.bio && <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} style={{ paddingVertical: 8 }}><Text style={{ color: colors.muted, fontSize: 13 }}>Conte à comunidade um pouco sobre você.</Text></Pressable>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginTop: 10 }}>{!!profileData.city && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><MapPin size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>{[profileData.city, profileData.state].filter(Boolean).join(', ')}</Text></View>}{!!profileData.createdAt && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><CalendarDays size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>Desde {new Date(profileData.createdAt).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}</Text></View>}</View>
+      {own && <Button title={PROFILE_ACTION_COPY.invite} secondary style={{ marginTop: 14 }}
+        onPress={() => { void Share.share({ title: INVITE_COPY.shareTitle, message: inviteMessage(inviteUrl(user?.id)) }).catch(() => {}) }} />}
       {(view.showMessage || view.report.visible) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
           {view.showMessage && pageOrgType && (
             <Button
-              title="Mensagem"
+              title={PROFILE_ACTION_COPY.message}
               secondary
               style={{ flex: 1, minWidth: 130 }}
               onPress={() => router.push({ pathname: '/conversation/page', params: { orgType: pageOrgType, orgId: id, name } })}
@@ -258,7 +269,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
           )}
           {view.report.visible && (
             <Button
-              title="Relatar"
+              title={PROFILE_ACTION_COPY.report}
               secondary
               style={{ flex: 1, minWidth: 130 }}
               disabled={!view.report.enabled}
@@ -267,7 +278,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
           )}
           {view.showMessage && kind === 'users' && (
             <Button
-              title="Mensagem"
+              title={PROFILE_ACTION_COPY.message}
               secondary
               style={{ flex: 1, minWidth: 130 }}
               loading={startChat.isPending}
@@ -286,7 +297,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
         <Button title={ORG_SWITCH_COPY.button} secondary onPress={() => setContextSheetOpen(true)} />
       </View>}
       <ErrorText message={imageChange.isError ? errorMessage(imageChange.error) : undefined} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{[{ count: profileData.followersCount, label: profileData.followersCount === 1 ? 'Seguidor' : 'Seguidores' }, { count: posts.data?.pages[0]?.meta.total, label: 'Publicações' }, { count: orgStats?.total ?? politician?.mandatometer?.total ?? reports.data?.pages[0]?.meta.total, label: kind === 'users' ? 'Relatos' : 'Relatos recebidos' }, ...(typeof profileData.votzScore === 'number' && !entity && !company ? [{ count: profileData.votzScore, label: 'Votz Score' }] : typeof profileData.reputation === 'number' ? [{ count: profileData.reputation, label: 'Reputação' }] : [])].map((stat) => <View key={stat.label} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.count?.toLocaleString('pt-BR') ?? '—'}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 }}>{stats.map((stat) => <View key={stat.key} accessible accessibilityLabel={`${stat.value} ${stat.label}`} style={{ gap: 3 }}><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{stat.value}</Text><Text style={{ color: colors.muted, fontSize: 11 }}>{stat.label}</Text></View>)}</View>
       <ErrorText message={toggle.isError ? errorMessage(toggle.error) : logout.isError ? errorMessage(logout.error) : undefined} />
       {following.isError && <Button secondary title="Consultar acompanhamento" onPress={() => { void following.refetch() }} />}
     </View>
@@ -311,7 +322,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       <TopCategories data={company.stats?.byCategory ?? []} title={ORG_PROFILE_COPY.topCategoriesTitle} />
       {typeof company.slaHours === 'number' && <SlaSection companySla={company.slaHours} />}
     </>}
-    <TabStrip tabs={visibleTabs.map((value) => ({ value, label: value === 'reports' && kind !== 'users' ? 'Relatos recebidos' : PROFILE_TAB_LABELS[value] }))} value={tab} onChange={setTab} />
+    <TabStrip tabs={visibleTabs.map((value) => ({ value, label: profileTabLabel(kind, value) }))} value={tab} onChange={setTab} />
     {tab === 'propostas' && <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}>
       <ChoiceChips options={PROPOSTA_STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))} value={propostaStatus} onChange={setPropostaStatus} />
     </View>}

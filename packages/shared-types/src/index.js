@@ -38,4 +38,5 @@ __exportStar(require("./report-lifecycle"), exports);
 __exportStar(require("./profile-view"), exports);
 __exportStar(require("./account-settings"), exports);
 __exportStar(require("./org-admin"), exports);
+__exportStar(require("./profile-basics"), exports);
 //# sourceMappingURL=index.js.map
