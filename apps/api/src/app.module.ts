@@ -2,9 +2,9 @@ import { Module } from '@nestjs/common'
 import { APP_GUARD } from '@nestjs/core'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler'
-import { ScheduleModule } from '@nestjs/schedule'
 import { BullModule } from '@nestjs/bullmq'
 import { LoggerModule } from 'nestjs-pino'
+import { scheduleModuleImports } from './common/jobs/jobs-mode'
 import { createPinoHttpConfig } from './common/logger/pino-config'
 import { PrismaModule } from './prisma/prisma.module'
 import { MailModule } from './mail/mail.module'
@@ -12,6 +12,7 @@ import { CryptoModule } from './crypto/crypto.module'
 import { AuthModule } from './auth/auth.module'
 import { UsersModule } from './users/users.module'
 import { ReportsModule } from './reports/reports.module'
+import { ReportLifecycleModule } from './report-lifecycle/report-lifecycle.module'
 import { TimelineModule } from './timeline/timeline.module'
 import { EntitiesModule } from './entities/entities.module'
 import { PoliticiansModule } from './politicians/politicians.module'
@@ -104,7 +105,8 @@ import { SecurityModule } from './common/security/security.module'
       }),
     }),
 
-    ScheduleModule.forRoot(),
+    // Tarefas agendadas só rodam se RUN_JOBS não estiver desligado (ver common/jobs/jobs-mode.ts)
+    ...scheduleModuleImports(),
 
     BullModule.forRootAsync({
       inject: [ConfigService],
@@ -134,6 +136,7 @@ import { SecurityModule } from './common/security/security.module'
     AuthModule,
     UsersModule,
     ReportsModule,
+    ReportLifecycleModule,
     TimelineModule,
     EntitiesModule,
     PoliticiansModule,

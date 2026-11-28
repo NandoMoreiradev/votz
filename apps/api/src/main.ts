@@ -6,9 +6,12 @@ import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { AppModule } from './app.module'
 import { PublicApiModule } from './public-api/public-api.module'
-import { RedisIoAdapter } from './notifications/redis-io.adapter'
+import { RedisIoAdapter, requiresRedisAdapter } from './notifications/redis-io.adapter'
+import { configureJobsMode } from './common/jobs/jobs-mode'
 
 async function bootstrap() {
+  // RUN_JOBS=false: este processo atende pedidos mas não processa filas nem roda tarefas agendadas
+  const jobsEnabled = configureJobsMode()
   const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true })
 
   // Confiar no primeiro proxy reverso (Render, Nginx) para obter IP real do cliente
@@ -41,7 +44,15 @@ async function bootstrap() {
     const msg = err instanceof Error ? err.message : String(err)
     console.warn(`[Bootstrap] Redis indisponível, continuando sem adapter: ${msg}`)
   }
+  if (!redisIoAdapter.hasRedisAdapter && requiresRedisAdapter()) {
+    throw new Error(
+      'WS_REQUIRE_REDIS_ADAPTER=true, mas o adapter Redis do WebSocket não conectou. Confira REDIS_URL e a rede.',
+    )
+  }
   app.useWebSocketAdapter(redisIoAdapter)
+  // Cloud Run/Railway mandam SIGTERM ao trocar ou desligar uma instância. Com os hooks ligados o Nest fecha o
+  // servidor, termina os jobs em andamento e roda os `onModuleDestroy` (ex.: descarregar as exibições de anúncio).
+  app.enableShutdownHooks()
   app.use(cookieParser())
 
   app.enableCors({
@@ -93,6 +104,7 @@ async function bootstrap() {
   const port = process.env.API_PORT ?? 3000
   await app.listen(port)
 
+  app.get(Logger).log(`Trabalho de fundo (filas e tarefas agendadas) neste processo: ${jobsEnabled ? 'ligado' : 'desligado (RUN_JOBS=false)'}`)
   app.get(Logger).log(`Votz API rodando em http://localhost:${port}/api/v1`)
   app.get(Logger).log(`Swagger interno em http://localhost:${port}/api/docs`)
   if (process.env.NODE_ENV !== 'production') {

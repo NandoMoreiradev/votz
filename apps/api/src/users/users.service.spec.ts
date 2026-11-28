@@ -88,6 +88,18 @@ describe('UsersService', () => {
     })
   })
 
+  describe('getSocialSummary', () => {
+    it('returns the profile numbers shown in the feed sidebar', async () => {
+      repo.getSocialSummary = jest.fn().mockResolvedValue({ postsCount: 4, followersCount: 12, followingCount: 7 })
+      await expect(service.getSocialSummary('u1')).resolves.toEqual({
+        postsCount: 4,
+        followersCount: 12,
+        followingCount: 7,
+      })
+      expect(repo.getSocialSummary).toHaveBeenCalledWith('u1')
+    })
+  })
+
   describe('findUserReports', () => {
     it('throws NotFoundException when user does not exist', async () => {
       repo.findById.mockResolvedValue(null)
@@ -219,6 +231,7 @@ describe('UsersService', () => {
         },
         report: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
         timelineEvent: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+        reportAdvocacy: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         propostaTimeline: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
         registrationRequest: {
           updateMany: jest.fn().mockResolvedValue({ count: 0 }),

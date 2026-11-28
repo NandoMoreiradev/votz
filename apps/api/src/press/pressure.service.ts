@@ -1,16 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InjectQueue } from '@nestjs/bullmq'
 import { Queue } from 'bullmq'
+import { HOUR_MS, windowedJobId } from '../common/queue/job-window'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ReportStatus, VoteType } from '@votz/shared-types'
 
 export const PRESSURE_QUEUE = 'pressure'
 
+// Contestado continua acumulando pressão: o problema voltou a estar em aberto até a moderação decidir.
 const ACTIVE_STATUSES: ReportStatus[] = [
   ReportStatus.OPEN,
   ReportStatus.UNDER_REVIEW,
   ReportStatus.IN_PROGRESS,
+  ReportStatus.DISPUTED,
 ]
 
 // Seção 8.3 — pesos calibrados por tipo de sinal
@@ -70,7 +73,7 @@ export class PressureService {
       'recalculate-single',
       { reportId },
       {
-        jobId: `single-${reportId}`,
+        deduplication: { id: `single-${reportId}`, keepLastIfActive: true },
         removeOnComplete: 200,
         removeOnFail: 50,
         attempts: 3,
@@ -84,7 +87,7 @@ export class PressureService {
       'recalculate-batch',
       {},
       {
-        jobId: 'batch',
+        jobId: windowedJobId('batch', HOUR_MS),
         removeOnComplete: 10,
         removeOnFail: 10,
         attempts: 2,
@@ -106,16 +109,18 @@ export class PressureService {
         groupId: true,
         surtoId: true,
         _count: { select: { comments: true } },
-        timeline: {
-          where: { type: 'RESPONDED' },
-          select: { id: true },
-          take: 1,
-        },
+        // "Dias sem resposta" para quando QUEM RECEBEU responde. Avocação ou atualização de terceiros
+        // não alivia a pressão sobre o destinatário.
+        firstResponseAt: true,
       },
     })
 
     if (!report) return
-    if (!ACTIVE_STATUSES.includes(report.status as ReportStatus)) return
+    if (!ACTIVE_STATUSES.includes(report.status as ReportStatus)) {
+      // Encerrado (resolvido ou arquivado) sai da disputa por atenção: pressão zera.
+      await this.prisma.report.updateMany({ where: { id: reportId, pressureScore: { not: 0 } }, data: { pressureScore: 0 } })
+      return
+    }
 
     const [voteGroups, similarCount] = await Promise.all([
       this.prisma.vote.groupBy({
@@ -145,7 +150,7 @@ export class PressureService {
       meTooVotes: voteMap[VoteType.ME_TOO] ?? 0,
       comments: report._count.comments,
       daysSinceCreation: Math.floor((Date.now() - report.createdAt.getTime()) / 86_400_000),
-      hasResponse: report.timeline.length > 0,
+      hasResponse: report.firstResponseAt !== null,
       similarCount,
     })
 
@@ -160,6 +165,12 @@ export class PressureService {
   async recalculateBatch(): Promise<{ updated: number }> {
     this.logger.log('Batch pressure recalculation started')
 
+    // Relatos encerrados não ficam no topo das listas com a pressão antiga.
+    await this.prisma.report.updateMany({
+      where: { status: { notIn: ACTIVE_STATUSES }, pressureScore: { not: 0 } },
+      data: { pressureScore: 0 },
+    })
+
     const reports = await this.prisma.report.findMany({
       where: { status: { in: ACTIVE_STATUSES } },
       select: {
@@ -169,11 +180,9 @@ export class PressureService {
         groupId: true,
         surtoId: true,
         _count: { select: { comments: true } },
-        timeline: {
-          where: { type: 'RESPONDED' },
-          select: { id: true },
-          take: 1,
-        },
+        // "Dias sem resposta" para quando QUEM RECEBEU responde. Avocação ou atualização de terceiros
+        // não alivia a pressão sobre o destinatário.
+        firstResponseAt: true,
       },
     })
 
@@ -223,7 +232,7 @@ export class PressureService {
           meTooVotes: votes.ME_TOO,
           comments: r._count.comments,
           daysSinceCreation: Math.floor((now - r.createdAt.getTime()) / 86_400_000),
-          hasResponse: r.timeline.length > 0,
+          hasResponse: r.firstResponseAt !== null,
           similarCount,
         }),
       }

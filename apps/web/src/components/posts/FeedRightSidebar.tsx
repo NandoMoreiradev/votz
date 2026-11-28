@@ -1,9 +1,25 @@
 import { useState, type FormEvent } from 'react'
-import styled from 'styled-components'
+import styled, { keyframes } from 'styled-components'
 import { Link, useNavigate } from 'react-router-dom'
-import { CheckCircle, Fire, MagnifyingGlass, X } from '@phosphor-icons/react'
-import type { Category, CivicTopicSummaryDto, FeedSuggestedProfile, FeedSuggestions } from '@votz/shared-types'
+import {
+  Broadcast,
+  ChatCircle,
+  CheckCircle,
+  Fire,
+  Heart,
+  Lightning,
+  MagnifyingGlass,
+  Scales,
+  TrendUp,
+  X,
+} from '@phosphor-icons/react'
+import type { Category, CivicTopicSummaryDto, FeedSuggestedProfile, FeedSuggestions, PostDto } from '@votz/shared-types'
 import { useIsFollowingTarget, useToggleFollowTarget, type FollowTargetType } from '../../hooks/useFollow'
+import { useDebates } from '../../hooks/useDebates'
+import { usePropostas } from '../../hooks/usePropostas'
+import { usePostsFeed, useWhoToFollow } from '../../hooks/usePosts'
+import { SponsoredSlot } from '../ads/SponsoredSlot'
+import { FeedPollCard } from './FeedPollCard'
 import { useAuthStore } from '../../store/auth.store'
 import type { Politician, Report } from '../../types/api'
 
@@ -41,15 +57,40 @@ function getInitials(name: string): string {
     .toUpperCase()
 }
 
+function formatDebateDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+export interface ActiveSurtoSummary {
+  id: string
+  city: string
+  state?: string | null
+  category: string
+  count: number
+}
+
 interface FeedRightSidebarProps {
   trendingTopics?: CivicTopicSummaryDto[]
   topReports: Report[]
   politicians: Politician[]
   suggestions?: FeedSuggestions | null
+  activeSurto?: ActiveSurtoSummary | null
   city?: string
   uf?: string
   onSwitchToRelatos: () => void
 }
+
+const pulse = keyframes`
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+`
 
 const Wrap = styled.div`
   display: flex;
@@ -112,6 +153,64 @@ const SearchClear = styled.button`
   }
 `
 
+const SurtoCard = styled(Link)`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #12131d;
+  border: 1px solid rgba(230, 57, 70, 0.35);
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.15s, transform 0.12s;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 0% 0%, rgba(230, 57, 70, 0.28), transparent 60%);
+    pointer-events: none;
+  }
+
+  > * {
+    position: relative;
+  }
+
+  &:hover {
+    border-color: #e63946;
+  }
+`
+
+const SurtoBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: #e63946;
+  color: #ffffff;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+`
+
+const SurtoTitle = styled.div`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
+`
+
+const SurtoMeta = styled.div`
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+`
+
 const Card = styled.section`
   background: ${({ theme }) => theme.colors.white};
   border: 1px solid ${({ theme }) => theme.colors.border};
@@ -152,6 +251,26 @@ const TrendEyebrow = styled.span`
   gap: 5px;
 `
 
+const LivePill = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ${({ theme }) => theme.fonts.mono};
+  font-size: 10px;
+  font-weight: 700;
+  color: #e63946;
+  text-transform: uppercase;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e63946;
+    animation: ${pulse} 1.6s infinite;
+  }
+`
+
 const TrendTitle = styled.span`
   font-family: ${({ theme }) => theme.fonts.heading};
   font-size: 14.5px;
@@ -168,6 +287,21 @@ const TrendMeta = styled.span`
   font-size: 12px;
   color: ${({ theme }) => theme.colors.muted};
   font-variant-numeric: tabular-nums;
+`
+
+const VoteBar = styled.div`
+  height: 4px;
+  border-radius: 9999px;
+  background: ${({ theme }) => theme.colors.border};
+  overflow: hidden;
+  margin-top: 4px;
+`
+
+const VoteFill = styled.div<{ $pct: number }>`
+  height: 100%;
+  width: ${({ $pct }) => `${$pct}%`};
+  background: ${({ theme }) => theme.colors.positive};
+  border-radius: 9999px;
 `
 
 const EmptyHint = styled.div`
@@ -307,6 +441,91 @@ const FollowBtn = styled.button<{ $following: boolean }>`
   }
 `
 
+/** O anúncio traz o próprio cartão; aqui só o enquadramos como os outros cards da lateral. */
+const AdBox = styled.div`
+  article {
+    border: 1px solid ${({ theme }) => theme.colors.border};
+    border-radius: 16px;
+  }
+`
+
+const HotPostRow = styled(Link)`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 16px;
+  transition: background 0.15s;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.surfaceHover};
+  }
+`
+
+const HotPostAuthor = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.text};
+
+  span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`
+
+const HotPostAvatar = styled.span<{ $src?: string | null }>`
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: ${({ $src, theme }) => ($src ? `url(${$src}) center / cover` : theme.colors.primary)};
+  color: ${({ theme }) => theme.colors.onAccent};
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: 10px;
+  font-weight: 700;
+`
+
+const HotPostText = styled.span`
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: ${({ theme }) => theme.colors.text};
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+`
+
+const HotPostMeta = styled.span`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.muted};
+  font-variant-numeric: tabular-nums;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+`
+
+function hotPostExcerpt(post: PostDto): string {
+  const text = post.content.replace(/\s+/g, ' ').trim()
+  if (text) return text.length > 140 ? `${text.slice(0, 137)}...` : text
+  if (post.poll) return post.poll.question?.trim() || 'Enquete aberta para votação'
+  if (post.mediaItems.length > 0 || post.media.length > 0) return 'Publicação com foto ou vídeo'
+  return 'Ver publicação'
+}
+
 const RailFooter = styled.footer`
   padding: 2px 12px 12px;
   display: flex;
@@ -333,6 +552,8 @@ interface FollowableItem {
   subtitle: string
   avatarUrl: string | null
   verified: boolean
+  /** "Seguido por Maria e mais 4": quem do círculo da pessoa já segue. */
+  circleNote?: string
 }
 
 function WhoToFollowRow({ item }: { item: FollowableItem }) {
@@ -358,7 +579,7 @@ function WhoToFollowRow({ item }: { item: FollowableItem }) {
           <span>{item.name}</span>
           {item.verified && <CheckCircle size={14} weight="fill" color="#2DC653" />}
         </strong>
-        <small>{item.subtitle}</small>
+        <small>{item.circleNote ?? item.subtitle}</small>
       </FollowInfo>
 
       <FollowBtn
@@ -387,12 +608,21 @@ function formatTopicMeta(t: CivicTopicSummaryDto): string {
   return parts.length > 0 ? parts.join(' · ') : 'Pauta em destaque'
 }
 
+function circleNote(p: FeedSuggestedProfile): string | undefined {
+  const by = p.followedBy
+  if (!by || by.total === 0 || by.names.length === 0) return undefined
+  const first = by.names[0].split(' ')[0]
+  if (by.total === 1) return `Seguido por ${first}`
+  if (by.names.length >= 2 && by.total === 2) return `Seguido por ${first} e ${by.names[1].split(' ')[0]}`
+  return `Seguido por ${first} e mais ${by.total - 1}`
+}
+
 function buildFollowItems(
   suggestions: FeedSuggestions | null | undefined,
   politicians: Politician[],
 ): FollowableItem[] {
   if (suggestions && suggestions.profiles.length > 0) {
-    return suggestions.profiles.slice(0, 3).map((p: FeedSuggestedProfile) => ({
+    return suggestions.profiles.slice(0, 4).map((p: FeedSuggestedProfile) => ({
       id: p.id,
       targetType: p.kind === 'politicians' ? 'POLITICIAN' : 'ENTITY',
       href: p.kind === 'politicians' ? `/politico/${p.id}` : `/entidade/${p.id}`,
@@ -400,6 +630,7 @@ function buildFollowItems(
       subtitle: [p.username ? `@${p.username}` : null, p.subtitle].filter(Boolean).join(' · '),
       avatarUrl: p.avatarUrl,
       verified: p.verified,
+      circleNote: circleNote(p),
     }))
   }
 
@@ -419,16 +650,43 @@ export function FeedRightSidebar({
   topReports,
   politicians,
   suggestions,
+  activeSurto,
   city,
   uf,
   onSwitchToRelatos,
 }: FeedRightSidebarProps) {
   const navigate = useNavigate()
+  const viewer = useAuthStore((s) => s.user)
   const [query, setQuery] = useState('')
+  const { data: debatesData } = useDebates({ upcoming: true })
+  const { data: propostasData } = usePropostas({ limit: 2 })
 
   const hasTopics = !!trendingTopics && trendingTopics.length > 0
+  const hasRegion = !!(city || uf)
+  // Publicações em alta: primeiro da região escolhida; se a região não tiver nenhuma, as do Brasil.
+  const { data: regionalHot, isFetched: regionalFetched } = usePostsFeed({
+    sort: 'trending',
+    city,
+    state: uf,
+    limit: 3,
+    enabled: hasRegion,
+  })
+  const regionalEmpty = hasRegion && regionalFetched && (regionalHot?.data.length ?? 0) === 0
+  const { data: nationalHot } = usePostsFeed({
+    sort: 'trending',
+    limit: 3,
+    enabled: !hasRegion || regionalEmpty,
+  })
+  const hotPosts = ((hasRegion && !regionalEmpty ? regionalHot : nationalHot)?.data ?? []).slice(0, 3)
+  const hotLabel = hasRegion && !regionalEmpty ? city || uf : 'Brasil'
   const regionLabel = city || uf || 'Brasil'
-  const followItems = buildFollowItems(suggestions, politicians)
+  const { data: whoToFollow } = useWhoToFollow()
+  const followItems = buildFollowItems(
+    whoToFollow && whoToFollow.length > 0 ? { title: '', profiles: whoToFollow } : suggestions,
+    politicians,
+  )
+  const featuredDebates = (debatesData?.data ?? []).slice(0, 2)
+  const featuredPropostas = (propostasData?.data ?? []).slice(0, 2)
 
   function handleSearch(e: FormEvent) {
     e.preventDefault()
@@ -455,6 +713,25 @@ export function FeedRightSidebar({
         )}
       </SearchForm>
 
+      {/* Alerta de surto ativo (quando existir) */}
+      {activeSurto && (
+        <SurtoCard
+          to={`/?tab=relatos&categoria=${activeSurto.category}&cidade=${encodeURIComponent(activeSurto.city)}`}
+        >
+          <SurtoBadge>
+            <Lightning size={11} weight="fill" /> Surto ativo
+          </SurtoBadge>
+          <SurtoTitle>
+            {activeSurto.count} relatos de{' '}
+            {CATEGORY_LABELS[activeSurto.category as Category] ?? activeSurto.category}
+          </SurtoTitle>
+          <SurtoMeta>
+            {activeSurto.city}
+            {activeSurto.state ? ` · ${activeSurto.state}` : ''} · últimas 24h
+          </SurtoMeta>
+        </SurtoCard>
+      )}
+
       {/* O que está acontecendo (Pautas em alta ou Relatos sob pressão) */}
       <Card aria-label="O que está acontecendo">
         <CardTitle>
@@ -464,9 +741,9 @@ export function FeedRightSidebar({
 
         {hasTopics ? (
           <>
-            {trendingTopics!.slice(0, 5).map((t) => (
+            {trendingTopics!.slice(0, 5).map((t, index) => (
               <TrendRow key={t.id} to={`/pautas/${t.slug}`}>
-                <TrendEyebrow>Pauta em alta · {regionLabel}</TrendEyebrow>
+                <TrendEyebrow>{index + 1} · Pauta em alta · {regionLabel}</TrendEyebrow>
                 <TrendTitle>{t.displayTag}</TrendTitle>
                 <TrendMeta>{formatTopicMeta(t)}</TrendMeta>
               </TrendRow>
@@ -499,6 +776,66 @@ export function FeedRightSidebar({
         )}
       </Card>
 
+      {/* Debates ao vivo / próximos (conteúdo vivo, não link estático) */}
+      {featuredDebates.length > 0 && (
+        <Card aria-label="Debates em destaque">
+          <CardTitle>
+            <Broadcast size={18} weight="fill" color="#E63946" />
+            Debates
+          </CardTitle>
+          {featuredDebates.map((debate) => {
+            const isLive = debate.status === 'LIVE'
+            return (
+              <TrendRow key={debate.id} to={`/debates/${debate.id}`}>
+                <TrendEyebrow>
+                  {isLive ? <LivePill>Ao vivo</LivePill> : formatDebateDate(debate.scheduledFor)}
+                </TrendEyebrow>
+                <TrendTitle>{debate.title}</TrendTitle>
+                <TrendMeta>
+                  {isLive && debate.viewerCount > 0
+                    ? `${debate.viewerCount} assistindo`
+                    : debate.creator?.name ?? 'Debate público'}
+                </TrendMeta>
+              </TrendRow>
+            )
+          })}
+          <ShowMoreLink to="/debates">Ver agenda de debates</ShowMoreLink>
+        </Card>
+      )}
+
+      {/* Propostas em votação (mostra quando não há debates ativos para manter a coluna equilibrada) */}
+      {featuredDebates.length === 0 && featuredPropostas.length > 0 && (
+        <Card aria-label="Propostas em votação">
+          <CardTitle>
+            <Scales size={18} weight="fill" color="#2563EB" />
+            Propostas em pauta
+          </CardTitle>
+          {featuredPropostas.map((prop) => {
+            const total = prop.totalApoios + prop.totalRejeicoes
+            const pct = total > 0 ? Math.round((prop.totalApoios / total) * 100) : 0
+            return (
+              <TrendRow key={prop.id} to={`/propostas/${prop.id}`}>
+                <TrendEyebrow>
+                  {prop.politico
+                    ? `${prop.politico.name} (${prop.politico.party.abbreviation})`
+                    : 'Proposta legislativa'}
+                </TrendEyebrow>
+                <TrendTitle>{prop.titulo}</TrendTitle>
+                <TrendMeta>
+                  {total > 0 ? `${pct}% de apoio · ${total} votos` : 'Seja o primeiro a opinar'}
+                </TrendMeta>
+                {total > 0 && (
+                  <VoteBar>
+                    <VoteFill $pct={pct} />
+                  </VoteBar>
+                )}
+              </TrendRow>
+            )
+          })}
+          <ShowMoreLink to="/propostas">Ver propostas</ShowMoreLink>
+        </Card>
+      )}
+
       {/* Quem acompanhar (Who to follow) */}
       {followItems.length > 0 && (
         <Card aria-label="Quem acompanhar">
@@ -508,6 +845,52 @@ export function FeedRightSidebar({
           ))}
           <ShowMoreLink to="/politicos">Mostrar mais</ShowMoreLink>
         </Card>
+      )}
+
+      {/* Publicações em alta: as mais curtidas e comentadas do momento */}
+      {hotPosts.length > 0 && (
+        <Card aria-label="Publicações em alta">
+          <CardTitle>
+            <TrendUp size={18} weight="bold" />
+            Publicações em alta
+          </CardTitle>
+          {hotPosts.map((post) => {
+            const authorName = post.author.orgName ?? post.author.name
+            const authorAvatar = post.author.orgType ? post.author.orgAvatarUrl : post.author.avatarUrl
+            return (
+              <HotPostRow key={post.id} to={`/publicacoes/${post.id}`}>
+                <HotPostAuthor>
+                  <HotPostAvatar $src={authorAvatar} aria-hidden="true">
+                    {!authorAvatar && authorName.trim().charAt(0).toUpperCase()}
+                  </HotPostAvatar>
+                  <span>{authorName}</span>
+                </HotPostAuthor>
+                <HotPostText>{hotPostExcerpt(post)}</HotPostText>
+                <HotPostMeta>
+                  <span>
+                    <Heart size={13} weight="fill" aria-hidden="true" />
+                    {post.likesCount.toLocaleString('pt-BR')}
+                  </span>
+                  <span>
+                    <ChatCircle size={13} weight="fill" aria-hidden="true" />
+                    {post.commentsCount.toLocaleString('pt-BR')}
+                  </span>
+                  <span>{hotLabel}</span>
+                </HotPostMeta>
+              </HotPostRow>
+            )
+          })}
+        </Card>
+      )}
+
+      {/* Enquete em alta: vota direto na lateral */}
+      <FeedPollCard city={city} uf={uf} />
+
+      {/* Anúncio patrocinado (só para quem entrou, como no feed) */}
+      {viewer && (
+        <AdBox>
+          <SponsoredSlot surface="FEED_SIDEBAR" position={0} state={uf} city={city} />
+        </AdBox>
       )}
 
       {/* Rodapé compacto estilo X */}
