@@ -43,7 +43,7 @@
     "@votz/zod-schemas": "*",
     "adm-zip": "^0.6.1",
     "bcrypt": "^6.0.0",
-    "bullmq": "^5.13.2",
+    "bullmq": "^6.7.10",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.4",
     "cookie-parser": "^1.4.6",
