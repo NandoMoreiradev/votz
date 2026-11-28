@@ -69,4 +69,147 @@ export declare function isActiveMandate(status: string | null | undefined): bool
 /** Quem vê este perfil é o dono dele, no contexto em que está atuando agora. */
 export declare function isProfileManager(subject: Pick<ProfileViewSubject, 'kind' | 'id'>, viewer: ProfileViewerContext): boolean;
 export declare function profileView(subject: ProfileViewSubject, viewer: ProfileViewerContext): ProfileView;
+export type ProfileTone = 'positive' | 'warning' | 'action' | 'info' | 'muted';
+/** Cor de uma taxa: quanto maior melhor (resposta, resolução) ou quanto menor melhor (contestação). */
+export declare function rateTone(value: number, direction?: 'higherIsBetter' | 'lowerIsBetter'): ProfileTone;
+/** Quanto do mandato já passou, de 0 a 100. */
+export declare function mandateProgress(termStart: string, termEnd: string, now?: number): number;
+/** Data como aparece no perfil: "jan. de 2024". */
+export declare function formatProfileMonth(iso: string): string;
+export declare const REPORT_STATUS_FILTERS: readonly [{
+    readonly label: "Todos";
+    readonly value: "";
+}, {
+    readonly label: "Abertos";
+    readonly value: "OPEN";
+}, {
+    readonly label: "Em andamento";
+    readonly value: "IN_PROGRESS";
+}, {
+    readonly label: "Resolvidos";
+    readonly value: "RESOLVED";
+}];
+export declare const REPORT_PERIOD_FILTERS: readonly [{
+    readonly label: "Todos";
+    readonly days: 0;
+}, {
+    readonly label: "30 dias";
+    readonly days: 30;
+}, {
+    readonly label: "3 meses";
+    readonly days: 90;
+}, {
+    readonly label: "6 meses";
+    readonly days: 180;
+}, {
+    readonly label: "1 ano";
+    readonly days: 365;
+}];
+/** Início do período para o filtro de relatos (`from` da API); 0 = sem filtro. */
+export declare function periodToFrom(days: number, now?: number): string | undefined;
+export declare const PROPOSTA_STATUS_FILTERS: readonly [{
+    readonly label: "Todas";
+    readonly value: "";
+}, {
+    readonly label: "Rascunhos";
+    readonly value: "DRAFT";
+}, {
+    readonly label: "Apresentadas";
+    readonly value: "PRESENTED";
+}, {
+    readonly label: "Em votação";
+    readonly value: "IN_VOTE";
+}, {
+    readonly label: "Aprovadas";
+    readonly value: "APPROVED";
+}];
+export declare const PUBLIC_ANALYTICS_PERIODS: readonly [{
+    readonly value: "7d";
+    readonly label: "Últimos 7 dias";
+}, {
+    readonly value: "30d";
+    readonly label: "Últimos 30 dias";
+}, {
+    readonly value: "90d";
+    readonly label: "Últimos 90 dias";
+}, {
+    readonly value: "365d";
+    readonly label: "Últimos 12 meses";
+}];
+export interface MandatometerCounts {
+    total: number;
+    resolved: number;
+    inProgress: number;
+    open: number;
+    disputed: number;
+}
+/** Os cinco números do Mandatômetro, na ordem e com as cores do web. `pct` = barra de proporção. */
+export declare function mandatometerTiles(m: MandatometerCounts | null | undefined): {
+    key: string;
+    label: string;
+    value: number;
+    tone: ProfileTone;
+    pct?: number;
+}[];
+export interface CommitmentCounts {
+    total: number;
+    fulfilled: number;
+    inProgress: number;
+    overdue: number;
+    withdrawn: number;
+    abandoned: number;
+}
+export declare function commitmentTiles(c: CommitmentCounts): {
+    key: string;
+    label: string;
+    value: number;
+    tone: ProfileTone;
+}[];
+/** Frases sobre a qualidade das resoluções do político (só as que têm base para aparecer). */
+export declare function commitmentFacts(m: {
+    resolved: number;
+    disputesUpheld?: number;
+    commitments?: CommitmentCounts | null;
+}, metrics: {
+    commitmentRate?: number;
+    confirmedRate?: number;
+    disputesUpheldRate?: number;
+} | null | undefined): string[];
+export declare const MANDATOMETER_COPY: {
+    readonly title: "Mandatômetro";
+    readonly subtitle: (name: string) => string;
+    readonly rates: {
+        readonly response: "Respondidos";
+        readonly resolution: "Resolvidos";
+        readonly contestation: "Contestados";
+    };
+    readonly commitmentsTitle: "Compromissos assumidos";
+    readonly commitmentsSubtitle: "Relatos que este político avocou: assumiu em público o compromisso de acompanhar até a solução, mesmo quando o problema era de outro órgão.";
+    readonly progressActive: "Progresso do mandato";
+    readonly progressEnded: "Período do mandato";
+    readonly progressDone: (pct: number) => string;
+    readonly ended: "Encerrado";
+    readonly endedBanner: (termEnd: string) => string;
+    readonly awayBanner: "Político afastado do exercício do mandato.";
+    readonly term: (termStart: string, termEnd: string) => string;
+    readonly statusTag: Record<string, string>;
+    readonly partyTitle: "Partido";
+    readonly partyNumber: (n: number) => string;
+    readonly volumeTitle: "Volume mensal";
+    readonly topCategoriesTitle: "Mais reclamados";
+    readonly emptyReports: "Nenhum relato direcionado a este político ainda.";
+    readonly emptyPropostas: "Nenhuma proposta publicada ainda.";
+    readonly emptyPropostasFiltered: "Nenhuma proposta com este status.";
+    readonly emptyDebates: "Nenhum debate registrado ainda.";
+};
+export declare const TRANSPARENCY_COPY: {
+    readonly title: "Indicadores públicos de atendimento";
+    readonly loading: "Carregando indicadores públicos de transparência...";
+    readonly suppressed: (min: number) => string;
+    readonly volume: "Volume";
+    readonly resolution: "Resolução";
+    readonly firstResponse: "1ª resposta (p50)";
+    readonly responseRate: "Taxa de resposta";
+    readonly sample: (size: number | null, version: string) => string;
+};
 //# sourceMappingURL=profile-view.d.ts.map

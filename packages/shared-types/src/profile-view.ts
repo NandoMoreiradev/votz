@@ -126,3 +126,161 @@ export function profileView(subject: ProfileViewSubject, viewer: ProfileViewerCo
     mandateEnded: subject.kind === 'politicians' && !activeMandate,
   }
 }
+
+// ── Prestação de contas no perfil (mesmos números e textos no web e no celular) ──
+
+export type ProfileTone = 'positive' | 'warning' | 'action' | 'info' | 'muted'
+
+/** Cor de uma taxa: quanto maior melhor (resposta, resolução) ou quanto menor melhor (contestação). */
+export function rateTone(value: number, direction: 'higherIsBetter' | 'lowerIsBetter' = 'higherIsBetter'): ProfileTone {
+  if (direction === 'lowerIsBetter') return value <= 10 ? 'positive' : value <= 30 ? 'warning' : 'action'
+  return value >= 70 ? 'positive' : value >= 40 ? 'warning' : 'action'
+}
+
+/** Quanto do mandato já passou, de 0 a 100. */
+export function mandateProgress(termStart: string, termEnd: string, now: number = Date.now()): number {
+  const start = new Date(termStart).getTime()
+  const end = new Date(termEnd).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0
+  if (now <= start) return 0
+  if (now >= end) return 100
+  return Math.round(((now - start) / (end - start)) * 100)
+}
+
+/** Data como aparece no perfil: "jan. de 2024". */
+export function formatProfileMonth(iso: string): string {
+  return new Date(iso).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
+}
+
+export const REPORT_STATUS_FILTERS = [
+  { label: 'Todos', value: '' },
+  { label: 'Abertos', value: 'OPEN' },
+  { label: 'Em andamento', value: 'IN_PROGRESS' },
+  { label: 'Resolvidos', value: 'RESOLVED' },
+] as const
+
+export const REPORT_PERIOD_FILTERS = [
+  { label: 'Todos', days: 0 },
+  { label: '30 dias', days: 30 },
+  { label: '3 meses', days: 90 },
+  { label: '6 meses', days: 180 },
+  { label: '1 ano', days: 365 },
+] as const
+
+/** Início do período para o filtro de relatos (`from` da API); 0 = sem filtro. */
+export function periodToFrom(days: number, now: number = Date.now()): string | undefined {
+  if (!days) return undefined
+  return new Date(now - days * 86_400_000).toISOString()
+}
+
+export const PROPOSTA_STATUS_FILTERS = [
+  { label: 'Todas', value: '' },
+  { label: 'Rascunhos', value: 'DRAFT' },
+  { label: 'Apresentadas', value: 'PRESENTED' },
+  { label: 'Em votação', value: 'IN_VOTE' },
+  { label: 'Aprovadas', value: 'APPROVED' },
+] as const
+
+export const PUBLIC_ANALYTICS_PERIODS = [
+  { value: '7d', label: 'Últimos 7 dias' },
+  { value: '30d', label: 'Últimos 30 dias' },
+  { value: '90d', label: 'Últimos 90 dias' },
+  { value: '365d', label: 'Últimos 12 meses' },
+] as const
+
+export interface MandatometerCounts {
+  total: number
+  resolved: number
+  inProgress: number
+  open: number
+  disputed: number
+}
+
+/** Os cinco números do Mandatômetro, na ordem e com as cores do web. `pct` = barra de proporção. */
+export function mandatometerTiles(m: MandatometerCounts | null | undefined): { key: string; label: string; value: number; tone: ProfileTone; pct?: number }[] {
+  const total = m?.total ?? 0
+  const share = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
+  return [
+    { key: 'total', label: 'Total', value: total, tone: 'muted' },
+    { key: 'resolved', label: 'Resolvidos', value: m?.resolved ?? 0, tone: 'positive' },
+    { key: 'inProgress', label: 'Em andamento', value: m?.inProgress ?? 0, tone: 'info' },
+    { key: 'open', label: 'Sem resposta', value: m?.open ?? 0, tone: 'action', pct: share(m?.open ?? 0) },
+    { key: 'disputed', label: 'Contestados', value: m?.disputed ?? 0, tone: 'warning', pct: share(m?.disputed ?? 0) },
+  ]
+}
+
+export interface CommitmentCounts {
+  total: number
+  fulfilled: number
+  inProgress: number
+  overdue: number
+  withdrawn: number
+  abandoned: number
+}
+
+export function commitmentTiles(c: CommitmentCounts): { key: string; label: string; value: number; tone: ProfileTone }[] {
+  return [
+    { key: 'total', label: 'Avocados', value: c.total, tone: 'muted' },
+    { key: 'fulfilled', label: 'Cumpridos (resolvidos)', value: c.fulfilled, tone: 'positive' },
+    { key: 'inProgress', label: 'Em acompanhamento', value: c.inProgress, tone: 'info' },
+    { key: 'overdue', label: 'Com prazo vencido', value: c.overdue, tone: 'warning' },
+    { key: 'gaveUp', label: 'Desistiu ou deixou sem solução', value: c.withdrawn + c.abandoned, tone: 'action' },
+  ]
+}
+
+/** Frases sobre a qualidade das resoluções do político (só as que têm base para aparecer). */
+export function commitmentFacts(
+  m: { resolved: number; disputesUpheld?: number; commitments?: CommitmentCounts | null },
+  metrics: { commitmentRate?: number; confirmedRate?: number; disputesUpheldRate?: number } | null | undefined,
+): string[] {
+  if (!metrics) return []
+  const facts: string[] = []
+  const c = m.commitments
+  if (c && typeof metrics.commitmentRate === 'number' && c.total - c.inProgress > 0) {
+    facts.push(`${metrics.commitmentRate}% dos compromissos já encerrados foram cumpridos.`)
+  }
+  if (typeof metrics.confirmedRate === 'number' && m.resolved > 0) {
+    facts.push(`Em ${metrics.confirmedRate}% dos relatos resolvidos, quem fez o relato confirmou a solução.`)
+  }
+  if (typeof metrics.disputesUpheldRate === 'number' && (m.disputesUpheld ?? 0) > 0) {
+    facts.push(`${metrics.disputesUpheldRate}% das contestações foram aceitas pela moderação (o relato voltou a andar).`)
+  }
+  return facts
+}
+
+export const MANDATOMETER_COPY = {
+  title: 'Mandatômetro',
+  subtitle: (name: string) => `Como ${name} tem respondido aos relatos dos cidadãos.`,
+  rates: { response: 'Respondidos', resolution: 'Resolvidos', contestation: 'Contestados' },
+  commitmentsTitle: 'Compromissos assumidos',
+  commitmentsSubtitle:
+    'Relatos que este político avocou: assumiu em público o compromisso de acompanhar até a solução, mesmo quando o problema era de outro órgão.',
+  progressActive: 'Progresso do mandato',
+  progressEnded: 'Período do mandato',
+  progressDone: (pct: number) => `${pct}% cumprido`,
+  ended: 'Encerrado',
+  endedBanner: (termEnd: string) =>
+    `Mandato encerrado em ${formatProfileMonth(termEnd)}. Os dados do Mandatômetro abaixo refletem o registro histórico do período de exercício.`,
+  awayBanner: 'Político afastado do exercício do mandato.',
+  term: (termStart: string, termEnd: string) => `Mandato: ${formatProfileMonth(termStart)} → ${formatProfileMonth(termEnd)}`,
+  statusTag: { ENCERRADO: 'Mandato Encerrado', AFASTADO: 'Afastado' } as Record<string, string>,
+  partyTitle: 'Partido',
+  partyNumber: (n: number) => `Número eleitoral: ${n}`,
+  volumeTitle: 'Volume mensal',
+  topCategoriesTitle: 'Mais reclamados',
+  emptyReports: 'Nenhum relato direcionado a este político ainda.',
+  emptyPropostas: 'Nenhuma proposta publicada ainda.',
+  emptyPropostasFiltered: 'Nenhuma proposta com este status.',
+  emptyDebates: 'Nenhum debate registrado ainda.',
+} as const
+
+export const TRANSPARENCY_COPY = {
+  title: 'Indicadores públicos de atendimento',
+  loading: 'Carregando indicadores públicos de transparência...',
+  suppressed: (min: number) => `Poucos relatos para mostrar com segurança neste recorte (mínimo de ${min} relatos por k-anonimato).`,
+  volume: 'Volume',
+  resolution: 'Resolução',
+  firstResponse: '1ª resposta (p50)',
+  responseRate: 'Taxa de resposta',
+  sample: (size: number | null, version: string) => `Amostra: ${size ?? '<10'} · Definição ${version}`,
+} as const

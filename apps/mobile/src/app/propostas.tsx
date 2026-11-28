@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PROPOSTA_STATUS_LABELS as SHARED_PROPOSTA_STATUS_LABELS } from '@votz/shared-types'
 import { FlatList, Pressable, Text, View } from 'react-native'
 import { router, type Href } from 'expo-router'
 import Plus from 'lucide-react-native/icons/plus'
@@ -9,15 +10,8 @@ import { errorMessage } from '../lib/api'
 import { useSession } from '../lib/session'
 import { useAppTheme } from '../theme-context'
 
-export const PROPOSTA_STATUS_LABELS: Record<string, string> = {
-  RASCUNHO: 'Rascunho',
-  EM_DISCUSSAO: 'Em discussão',
-  PROTOCOLADA: 'Protocolada',
-  EM_TRAMITACAO: 'Em tramitação',
-  APROVADA: 'Aprovada',
-  REJEITADA: 'Rejeitada',
-  ARQUIVADA: 'Arquivada',
-}
+// Os nomes vêm de @votz/shared-types, com as mesmas situações que a API usa (DRAFT, PRESENTED…).
+export const PROPOSTA_STATUS_LABELS: Record<string, string> = SHARED_PROPOSTA_STATUS_LABELS
 
 export default function PropostasScreen() {
   const { colors, theme } = useAppTheme()

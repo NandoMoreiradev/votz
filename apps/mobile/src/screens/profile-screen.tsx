@@ -20,7 +20,7 @@ import Clock from 'lucide-react-native/icons/clock'
 import Megaphone from 'lucide-react-native/icons/megaphone'
 import Store from 'lucide-react-native/icons/store'
 import LogOut from 'lucide-react-native/icons/log-out'
-import { PROFILE_TAB_LABELS, THEME_PREFERENCE_LABELS, profileView, type ProfileTab, type ThemePreference } from '@votz/shared-types'
+import { MANDATOMETER_COPY, PROFILE_TAB_LABELS, PROPOSTA_STATUS_FILTERS, THEME_PREFERENCE_LABELS, profileView, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
 import { ActionSheet, type SheetItem } from '../components/action-sheet'
@@ -29,6 +29,13 @@ import { ConfirmModal } from '../components/confirm-modal'
 import { OrgContextSheet } from '../components/org-context-sheet'
 import { PostCard, statusLabels } from '../components/content-row'
 import { FloatingCompose } from '../components/floating-compose'
+import { MandateHeader, MandatometerSection, PartySection, PropostaRow } from '../components/profile/politician-sections'
+import { MonthlyVolume, TopCategories } from '../components/profile/accountability'
+import { ChoiceChips } from '../components/report-lifecycle'
+import { DebateRow } from './debates-screen'
+import { usePropostas, type PublicProposta } from '../hooks/use-politician-tools'
+import { usePoliticianDebates } from '../hooks/use-profile-accountability'
+import type { PoliticianDetail } from '../lib/profile-types'
 import { useDetail, useFollowing, useProfilePosts, useProfileReports, useToggleFollow } from '../hooks/use-content'
 import { useConversationAction, useConversationCapabilities } from '../hooks/use-conversations'
 import { useMyProfiles } from '../hooks/use-org-context'
@@ -39,7 +46,7 @@ import { useSession } from '../lib/session'
 import { useContextNotesEnabled } from '../hooks/use-context-notes'
 import { useSurveysEnabled } from '../hooks/use-surveys'
 import { useAppTheme } from '../theme-context'
-import type { PostDto, ProfileKind, PublicProfile, ReportSummary } from '../lib/types'
+import type { Debate, PostDto, ProfileKind, PublicProfile, ReportSummary } from '../lib/types'
 
 const THEME_OPTIONS: readonly { value: ThemePreference; label: string }[] = [
   { value: 'SYSTEM', label: 'Automático (sistema)' },
@@ -75,12 +82,21 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
   const startChat = useConversationAction()
   const pageOrgType = ORG_BY_KIND[kind]
   const logout = useMutation({ mutationFn: () => useSession.getState().logout() })
-  // Abas que o celular já desenha; Propostas e Debates entram na tela do político.
-  const visibleTabs = view.tabs.filter((value): value is 'posts' | 'reports' => value === 'posts' || value === 'reports')
-  const [tab, setTab] = useState<'posts' | 'reports'>(visibleTabs[0] ?? 'posts')
+  const visibleTabs = view.tabs
+  const [tab, setTab] = useState<ProfileTab>(visibleTabs[0] ?? 'posts')
+  const politician = kind === 'politicians' ? (profile.data as PoliticianDetail | undefined) : undefined
+  const [propostaStatus, setPropostaStatus] = useState('')
+  const propostas = usePropostas({ politicoId: id, status: propostaStatus || undefined }, kind === 'politicians' && tab === 'propostas')
+  const debates = usePoliticianDebates(id, kind === 'politicians' && tab === 'debates')
   const name = profile.data?.name || profile.data?.tradeName || profile.data?.legalName || user?.name || 'Perfil'
-  const current = tab === 'posts' ? posts : reports
-  const data: (PostDto | ReportSummary)[] = tab === 'posts' ? posts.data?.pages.flatMap((page) => page.data) || [] : reports.data?.pages.flatMap((page) => page.data) || []
+  const paged = tab === 'posts' ? posts : reports
+  const current = tab === 'propostas' ? propostas : tab === 'debates' ? debates : paged
+  type Row = PostDto | ReportSummary | PublicProposta | Debate
+  const data: Row[] = tab === 'posts' ? posts.data?.pages.flatMap((page) => page.data) || []
+    : tab === 'reports' ? reports.data?.pages.flatMap((page) => page.data) || []
+      : tab === 'propostas' ? propostas.data?.data ?? [] : debates.data?.data ?? []
+  const emptyTitle = tab === 'posts' ? 'Nenhuma publicação ainda' : tab === 'reports' ? 'Nenhum relato por aqui'
+    : tab === 'propostas' ? (propostaStatus ? MANDATOMETER_COPY.emptyPropostasFiltered : MANDATOMETER_COPY.emptyPropostas) : MANDATOMETER_COPY.emptyDebates
   const profileData = profile.data
 
   const hasOrgs = (myProfiles.data?.orgs.length ?? 0) > 0
@@ -186,7 +202,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 }}><Text style={{ fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 28, color: colors.primary, flexShrink: 1 }}>{name}</Text>{profileData.verified && <BadgeCheck size={18} color={colors.action} />}</View>
       {!!profileData.username && <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>@{profileData.username}</Text>}
       {kind === 'companies' && !!profileData.sector && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{SECTOR_LABELS[profileData.sector] ?? profileData.sector}</Text>}
-      {!!profileData.office && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{profileData.office}</Text>}
+      {politician ? <MandateHeader politician={politician} /> : !!profileData.office && <Text style={{ color: colors.action, fontFamily: theme.fonts.medium, fontSize: 13, marginTop: 6 }}>{profileData.office}</Text>}
       {!!(profileData.bio || profileData.description) && <Text style={[styles.text, { color: colors.text, marginTop: 10 }]}>{profileData.bio || profileData.description}</Text>}
       {own && !profileData.bio && <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} style={{ paddingVertical: 8 }}><Text style={{ color: colors.muted, fontSize: 13 }}>Conte à comunidade um pouco sobre você.</Text></Pressable>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6, marginTop: 10 }}>{!!profileData.city && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><MapPin size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>{[profileData.city, profileData.state].filter(Boolean).join(', ')}</Text></View>}{!!profileData.createdAt && <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}><CalendarDays size={13} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 12 }}>Desde {new Date(profileData.createdAt).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })}</Text></View>}</View>
@@ -225,17 +241,26 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
       <ErrorText message={toggle.isError ? errorMessage(toggle.error) : logout.isError ? errorMessage(logout.error) : undefined} />
       {following.isError && <Button secondary title="Consultar acompanhamento" onPress={() => { void following.refetch() }} />}
     </View>
-    <TabStrip tabs={visibleTabs.map((value) => ({ value, label: value === 'reports' && kind !== 'users' ? 'Relatos recebidos' : PROFILE_TAB_LABELS[value as ProfileTab] }))} value={tab} onChange={setTab} />
+    {politician && <>
+      <MandatometerSection politician={politician} />
+      <PartySection politician={politician} />
+      <MonthlyVolume data={politician.monthlyVolume} title={MANDATOMETER_COPY.volumeTitle} />
+      <TopCategories data={politician.mandatometer?.byCategory ?? []} title={MANDATOMETER_COPY.topCategoriesTitle} />
+    </>}
+    <TabStrip tabs={visibleTabs.map((value) => ({ value, label: value === 'reports' && kind !== 'users' ? 'Relatos recebidos' : PROFILE_TAB_LABELS[value] }))} value={tab} onChange={setTab} />
+    {tab === 'propostas' && <View style={{ paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}>
+      <ChoiceChips options={PROPOSTA_STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))} value={propostaStatus} onChange={setPropostaStatus} />
+    </View>}
   </>
 
   return <Screen tabs={tabs}><Toolbar title={tabs ? 'Meu perfil' : name} back={!tabs} right={own ? <IconButton label="Opções da conta" onPress={() => setAccountSheetOpen(true)}><MoreHorizontal size={23} color={colors.primary} /></IconButton> : undefined} />
     {!profileData ? <State loading={profile.isPending} title={profile.isPending ? 'Abrindo perfil…' : 'Não foi possível abrir'} description={profile.isError ? errorMessage(profile.error) : undefined} retry={() => { void profile.refetch() }} /> : <View style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList style={{ backgroundColor: colors.background }} data={data} keyExtractor={(item) => item.id} contentContainerStyle={{ paddingBottom: 84 }} ListHeaderComponent={header}
-        renderItem={({ item }) => tab === 'posts' ? <PostCard post={item as PostDto} /> : <Pressable accessibilityRole="button" accessibilityLabel={`Abrir relato: ${(item as ReportSummary).title}`} onPress={() => router.push({ pathname: '/report/[id]', params: { id: item.id } })} style={{ paddingHorizontal: 16, paddingVertical: 16, gap: 5, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}><Text style={{ fontSize: 11, color: colors.muted }}>{statusLabels[(item as ReportSummary).status]} · {relativeTime(item.createdAt)}</Text><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{(item as ReportSummary).title}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{formatCount((item as ReportSummary)._count.votes, 'apoio', 'apoios')}</Text></Pressable>}
-        refreshing={current.isRefetching && !current.isFetchingNextPage} onRefresh={() => { void profile.refetch(); void current.refetch() }}
-        onEndReached={() => { if (current.hasNextPage && !current.isFetching && !current.isFetchNextPageError) void current.fetchNextPage() }} onEndReachedThreshold={0.3}
-        ListEmptyComponent={<State loading={current.isPending} title={current.isPending ? 'Carregando…' : current.isError ? 'Não foi possível carregar' : tab === 'posts' ? 'Nenhuma publicação ainda' : 'Nenhum relato por aqui'} retry={current.isError ? () => { void current.refetch() } : undefined} />}
-        ListFooterComponent={current.isFetchingNextPage ? <ActivityIndicator color={colors.action} style={{ padding: 18 }} /> : current.isFetchNextPageError ? <State title="Não foi possível carregar mais" retry={() => { void current.fetchNextPage() }} /> : undefined}
+        renderItem={({ item }) => tab === 'posts' ? <PostCard post={item as PostDto} /> : tab === 'propostas' ? <PropostaRow proposta={item as PublicProposta} /> : tab === 'debates' ? <DebateRow debate={item as Debate} /> : <Pressable accessibilityRole="button" accessibilityLabel={`Abrir relato: ${(item as ReportSummary).title}`} onPress={() => router.push({ pathname: '/report/[id]', params: { id: item.id } })} style={{ paddingHorizontal: 16, paddingVertical: 16, gap: 5, backgroundColor: colors.surface, borderBottomWidth: 0.5, borderBottomColor: colors.border }}><Text style={{ fontSize: 11, color: colors.muted }}>{statusLabels[(item as ReportSummary).status]} · {relativeTime((item as ReportSummary).createdAt)}</Text><Text style={{ fontFamily: theme.fonts.medium, fontSize: 16, color: colors.primary }}>{(item as ReportSummary).title}</Text><Text style={{ color: colors.muted, fontSize: 12 }}>{formatCount((item as ReportSummary)._count.votes, 'apoio', 'apoios')}</Text></Pressable>}
+        refreshing={current.isRefetching && !paged.isFetchingNextPage} onRefresh={() => { void profile.refetch(); void current.refetch() }}
+        onEndReached={() => { if ((tab === 'posts' || tab === 'reports') && paged.hasNextPage && !paged.isFetching && !paged.isFetchNextPageError) void paged.fetchNextPage() }} onEndReachedThreshold={0.3}
+        ListEmptyComponent={<State loading={current.isPending} title={current.isPending ? 'Carregando…' : current.isError ? 'Não foi possível carregar' : emptyTitle} retry={current.isError ? () => { void current.refetch() } : undefined} />}
+        ListFooterComponent={tab !== 'posts' && tab !== 'reports' ? undefined : paged.isFetchingNextPage ? <ActivityIndicator color={colors.action} style={{ padding: 18 }} /> : paged.isFetchNextPageError ? <State title="Não foi possível carregar mais" retry={() => { void paged.fetchNextPage() }} /> : undefined}
       />
       {own && <FloatingCompose />}
     </View>}

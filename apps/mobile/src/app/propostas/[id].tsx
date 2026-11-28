@@ -18,7 +18,8 @@ import { useSession } from '../../lib/session'
 import { useAppTheme } from '../../theme-context'
 import { PROPOSTA_STATUS_LABELS } from '../propostas'
 
-const NEXT_STATUSES = ['EM_DISCUSSAO', 'PROTOCOLADA', 'EM_TRAMITACAO', 'APROVADA', 'REJEITADA', 'ARQUIVADA'] as const
+// Mesmas opções do web (PropostaDetail): a API só aceita estas situações.
+const NEXT_STATUSES = ['PRESENTED', 'IN_VOTE', 'APPROVED', 'REJECTED', 'ARCHIVED'] as const
 
 export default function PropostaDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()

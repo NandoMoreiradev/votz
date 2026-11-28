@@ -47,4 +47,6 @@ export interface PropostaTimelineEvent {
         avatarUrl?: string | null;
     };
 }
+/** Nome de cada situação da proposta, igual no web e no celular. */
+export declare const PROPOSTA_STATUS_LABELS: Record<PropostaStatus, string>;
 //# sourceMappingURL=proposta.d.ts.map
