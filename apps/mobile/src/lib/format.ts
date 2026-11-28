@@ -1,3 +1,4 @@
+import { COMPANY_SECTOR_LABELS } from '@votz/shared-types'
 export function formatCount(count: number, singular: string, plural: string): string {
   return `${count.toLocaleString('pt-BR')} ${count === 1 ? singular : plural}`
 }
@@ -11,8 +12,5 @@ export function relativeTime(value: string): string {
   return new Date(value).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })
 }
 
-export const SECTOR_LABELS: Record<string, string> = {
-  TELECOM: 'Telecom', SUPPLEMENTAL_HEALTH: 'Saúde suplementar', FINANCIAL: 'Financeiro',
-  ENERGY: 'Energia', TRANSPORTATION: 'Transporte', RETAIL: 'Varejo',
-  FOOD: 'Alimentação', CONDOMINIUM: 'Condomínio', OTHER: 'Outro setor',
-}
+/** Setores de empresa: a mesma lista (e os mesmos nomes) do web. */
+export const SECTOR_LABELS: Record<string, string> = COMPANY_SECTOR_LABELS

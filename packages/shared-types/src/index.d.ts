@@ -22,4 +22,5 @@ export * from './report-lifecycle';
 export * from './profile-view';
 export * from './account-settings';
 export * from './org-admin';
+export * from './profile-basics';
 //# sourceMappingURL=index.d.ts.map

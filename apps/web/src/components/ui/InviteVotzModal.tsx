@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import styled from 'styled-components'
 import { Check, Copy, ShareNetwork, UsersThree, X } from '@phosphor-icons/react'
 import { useAuthStore } from '../../store/auth.store'
+import { INVITE_COPY, inviteMessage, inviteUrl as buildInviteUrl } from '@votz/shared-types'
 
 const Overlay = styled.div`
   position: fixed;
@@ -191,9 +192,9 @@ export function InviteVotzModal({ isOpen, onClose }: InviteVotzModalProps) {
   if (!isOpen) return null
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://votz.com.br'
-  const inviteUrl = user ? `${origin}/cadastro?convite=${user.id}` : `${origin}/cadastro`
-  const shareText = 'Estou usando o Votz para registrar problemas da nossa cidade e cobrar soluções de órgãos públicos e políticos. Entre também:'
-  const fullMessage = `${shareText} ${inviteUrl}`
+  const inviteUrl = buildInviteUrl(user?.id, origin)
+  const shareText = INVITE_COPY.shareText
+  const fullMessage = inviteMessage(inviteUrl)
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(fullMessage)}`
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(shareText)}`
@@ -213,7 +214,7 @@ export function InviteVotzModal({ isOpen, onClose }: InviteVotzModalProps) {
     if (!navigator.share) return
     try {
       await navigator.share({
-        title: 'Convite para o Votz',
+        title: INVITE_COPY.shareTitle,
         text: shareText,
         url: inviteUrl,
       })
@@ -233,7 +234,7 @@ export function InviteVotzModal({ isOpen, onClose }: InviteVotzModalProps) {
           <UsersThree size={24} weight="bold" />
         </HeaderIcon>
 
-        <Title id="invite-modal-title">Convidar pessoas para o Votz</Title>
+        <Title id="invite-modal-title">{INVITE_COPY.title}</Title>
         <Subtitle>
           Quanto mais cidadãos participando, maior a pressão coletiva por respostas e soluções reais. Compartilhe seu link de convite:
         </Subtitle>
@@ -242,7 +243,7 @@ export function InviteVotzModal({ isOpen, onClose }: InviteVotzModalProps) {
           <LinkInput type="text" readOnly value={inviteUrl} onClick={(e) => e.currentTarget.select()} />
           <CopyBtn type="button" $copied={copied} onClick={handleCopy}>
             {copied ? <Check size={15} weight="bold" /> : <Copy size={15} weight="bold" />}
-            {copied ? 'Copiado!' : 'Copiar'}
+            {copied ? INVITE_COPY.copied : INVITE_COPY.copy}
           </CopyBtn>
         </LinkBox>
 

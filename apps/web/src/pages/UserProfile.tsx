@@ -5,6 +5,7 @@ import { useConversationAction } from '../hooks/useConversations'
 import { useProfileView } from '../hooks/useProfileView'
 import { Navbar } from '../components/layout/Navbar'
 import { InviteVotzModal } from '../components/ui/InviteVotzModal'
+import { PROFILE_ACTION_COPY, citizenStats, profileTabLabel } from '@votz/shared-types'
 import { CategoryBadge, StatusBadge } from '../components/ui/Badge'
 import { PressureBar } from '../components/ui/PressureBar'
 import { PostCard } from '../components/posts/PostCard'
@@ -449,13 +450,13 @@ export function UserProfile() {
                 </div>
                 {isOwnProfile ? (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <EditProfileLink to="/meu-perfil">Editar perfil</EditProfileLink>
+                    <EditProfileLink to="/meu-perfil">{PROFILE_ACTION_COPY.edit}</EditProfileLink>
                     <FollowBtn
                       type="button"
                       $following={false}
                       onClick={() => setShowInviteModal(true)}
                     >
-                      Convidar pessoas
+                      {PROFILE_ACTION_COPY.invite}
                     </FollowBtn>
                   </div>
                 ) : (
@@ -473,7 +474,7 @@ export function UserProfile() {
                           )
                         }}
                       >
-                        Enviar mensagem
+                        {PROFILE_ACTION_COPY.message}
                       </FollowBtn>
                     )}
                     <FollowBtn
@@ -482,7 +483,7 @@ export function UserProfile() {
                       disabled={toggleFollow.isPending}
                       onClick={() => (authUser ? toggleFollow.mutate() : navigate('/entrar'))}
                     >
-                      {isFollowing ? 'Seguindo' : '+ Seguir'}
+                      {isFollowing ? PROFILE_ACTION_COPY.following : PROFILE_ACTION_COPY.follow}
                     </FollowBtn>
                   </div>
                 )}
@@ -494,22 +495,12 @@ export function UserProfile() {
               )}
               {user.bio && <Bio>{user.bio}</Bio>}
               <StatsRow>
-                <Stat>
-                  <StatValue>{(user.followersCount ?? 0).toLocaleString('pt-BR')}</StatValue>
-                  <StatLabel>{user.followersCount === 1 ? 'Seguidor' : 'Seguidores'}</StatLabel>
-                </Stat>
-                <Stat>
-                  <StatValue>{user._count.reports}</StatValue>
-                  <StatLabel>Relatos</StatLabel>
-                </Stat>
-                <Stat>
-                  <StatValue>{user._count.votes}</StatValue>
-                  <StatLabel>Apoios</StatLabel>
-                </Stat>
-                <Stat>
-                  <StatValue>{Math.round(user.reputation)}</StatValue>
-                  <StatLabel>Reputação</StatLabel>
-                </Stat>
+                {citizenStats(user, postsData?.meta.total).map((stat) => (
+                  <Stat key={stat.key}>
+                    <StatValue>{stat.value}</StatValue>
+                    <StatLabel>{stat.label}</StatLabel>
+                  </Stat>
+                ))}
               </StatsRow>
 
             </ProfileInfo>
@@ -535,7 +526,7 @@ export function UserProfile() {
             $active={tab === 'relatos'}
             onClick={() => setTab('relatos')}
           >
-            Relatos públicos{reports ? ` (${reports.meta.total})` : ''}
+            {profileTabLabel('users', 'reports')}{reports ? ` (${reports.meta.total})` : ''}
           </TabBtn>
         </TabsBar>
 

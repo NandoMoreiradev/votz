@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { PROFILE_ACTION_COPY } from '@votz/shared-types'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/auth.store'
 import { profileActionOutline, profileActionSolid } from './profile-actions'
@@ -50,7 +51,7 @@ export function FollowButton({ targetType, targetId }: { targetType: FollowTarge
       disabled={!!user && status.isLoading}
       onClick={() => (user ? !toggle.isPending && toggle.mutate() : navigate('/entrar'))}
     >
-      {following ? '✓ Seguindo' : 'Seguir'}
+      {following ? PROFILE_ACTION_COPY.following : PROFILE_ACTION_COPY.follow}
     </Btn>
   )
 }

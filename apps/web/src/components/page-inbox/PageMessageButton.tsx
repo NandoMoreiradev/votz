@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { PROFILE_ACTION_COPY } from '@votz/shared-types'
 import styled from 'styled-components'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../store/auth.store'
@@ -27,7 +28,7 @@ export function PageMessageButton({ orgType, orgId }: { orgType: OrgType; orgId:
   }, [legacyLink, user, navigate, orgType, orgId])
   return (
     <Btn type="button" onClick={() => navigate(user ? pageConversationPath(orgType, orgId) : '/entrar')}>
-      Mensagem
+      {PROFILE_ACTION_COPY.message}
     </Btn>
   )
 }

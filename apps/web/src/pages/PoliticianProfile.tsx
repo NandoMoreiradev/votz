@@ -18,7 +18,7 @@ import { ProfileOrgPosts } from '../components/profile/ProfileOrgPosts'
 import { ProfileTabBar } from '../components/profile/ProfileTabBar'
 import { ProfileLinkBtn } from '../components/profile/profile-actions'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
-import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, ownerShortcuts } from '@votz/shared-types'
+import { CLAIM_COPY, OWNER_SHORTCUT_LABELS, PROFILE_ACTION_COPY, ownerShortcuts } from '@votz/shared-types'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
 import { PropostaStatusBadge } from '../components/ui/Badge'
@@ -661,7 +661,7 @@ export function PoliticianProfile() {
                   {view.showFollow && <FollowButton targetType="POLITICIAN" targetId={politician.id} />}
                   {view.report.enabled ? (
                     <ReportCta to={`/novo?recipientType=POLITICIAN&recipientId=${politician.id}&recipientName=${encodeURIComponent(politician.name)}`}>
-                      + Criar relato
+                      {PROFILE_ACTION_COPY.report}
                     </ReportCta>
                   ) : (
                     <ReportCta
@@ -671,12 +671,12 @@ export function PoliticianProfile() {
                       title={view.report.disabledReason ?? undefined}
                       style={{ opacity: 0.4, cursor: 'not-allowed', pointerEvents: 'none' }}
                     >
-                      + Criar relato
+                      {PROFILE_ACTION_COPY.report}
                     </ReportCta>
                   )}
                   {canEdit && (
                     <ReportCta to={`/politico/${politician.id}/editar`} $variant="outline">
-                      Editar perfil
+                      {PROFILE_ACTION_COPY.edit}
                     </ReportCta>
                   )}
                   {view.showOwnerShortcuts && (

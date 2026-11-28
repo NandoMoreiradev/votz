@@ -16,6 +16,7 @@ import { useAuthStore } from '../store/auth.store'
 import { PageMessageButton } from '../components/page-inbox/PageMessageButton'
 import { HandleLine } from '../components/page-inbox/PageInboxUi'
 import { OrgContextPrompt } from '../components/ui/OrgContextPrompt'
+import { PROFILE_ACTION_COPY } from '@votz/shared-types'
 import { VolumeChart } from '../components/profile/VolumeChart'
 import { MetricsBar } from '../components/profile/MetricsBar'
 import { TrustBadge } from '../components/profile/TrustBadge'
@@ -663,12 +664,12 @@ export function CompanyProfile() {
                 <CtaRow>
                   {view.showFollow && <FollowButton targetType="COMPANY" targetId={company.id} />}
                   <ReportCta to={`/novo?recipientType=COMPANY&recipientId=${company.id}&recipientName=${encodeURIComponent(company.tradeName)}`}>
-                    + Criar relato
+                    {PROFILE_ACTION_COPY.report}
                   </ReportCta>
                   {view.showMessage && <PageMessageButton orgType="COMPANY" orgId={company.id} />}
                   {view.showEdit && (
                     <ReportCta to={`/empresa/${company.id}/editar`} $variant="outline">
-                      Editar perfil
+                      {PROFILE_ACTION_COPY.edit}
                     </ReportCta>
                   )}
                 </CtaRow>
