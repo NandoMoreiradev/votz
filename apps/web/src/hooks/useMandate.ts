@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Category, ReportStatus } from '@votz/shared-types'
 import { api } from '../lib/api'
 
-export type MandateSortBy = 'pressure' | 'oldest' | 'recent'
+export type MandateSortBy = 'pressure' | 'oldest' | 'recent' | 'promised_asc'
 
 export interface MandateInboxParams {
   status?: ReportStatus | ''
@@ -15,6 +15,18 @@ export interface MandateInboxParams {
   stalledDays?: number | ''
   onlyUnanswered?: boolean
   onlyAdvocated?: boolean
+  onlyInvited?: boolean
+  tag?: string
+  assignee?: string
+}
+
+export interface MandateMemberItem {
+  userId: string
+  name: string | null
+  avatarUrl: string | null
+  roleName: string
+  canRespond: boolean
+  canAssign: boolean
 }
 
 export interface OrgTagItem {
@@ -33,6 +45,7 @@ export interface OrgNoteItem {
 
 export interface MandateInboxItem {
   id: string
+  protocolNumber?: number
   protocol: string
   title: string
   description: string
@@ -50,8 +63,17 @@ export interface MandateInboxItem {
   supportCount: number
   commentsCount: number
   advocatedByMe: boolean
+  promisedFor: string | null
+  advocatedAt: string | null
+  invitedToMe: boolean
   /** O relato foi enviado para este gabinete/entidade (só quem recebeu muda o status). */
   isRecipient: boolean
+  assignment: {
+    id: string
+    assignee: { id: string; name: string | null; avatarUrl: string | null } | null
+    note: string | null
+    createdAt: string
+  } | null
   internalTags: OrgTagItem[]
   internalNotes: OrgNoteItem[]
   recentTimeline: Array<{
@@ -66,6 +88,8 @@ export interface MandateInboxResponse {
   kpis: {
     unansweredCount: number
     advocatedInProgressCount: number
+    advocatedOverdueCount: number
+    invitedPendingCount: number
     resolvedThisMonthCount: number
     monthlyGoal: number | null
   }
@@ -214,6 +238,9 @@ function cleanParams(params: MandateInboxParams) {
   if (params.stalledDays) out.stalledDays = Number(params.stalledDays)
   if (params.onlyUnanswered) out.onlyUnanswered = true
   if (params.onlyAdvocated) out.onlyAdvocated = true
+  if (params.onlyInvited) out.onlyInvited = true
+  if (params.tag) out.tag = params.tag
+  if (params.assignee && params.assignee !== 'ALL') out.assignee = params.assignee
   return out
 }
 
@@ -231,6 +258,46 @@ export function useMandateInbox(params: MandateInboxParams, enabled = true) {
   })
 }
 
+export function useMandateOrgTags(enabled = true) {
+  return useQuery<{ items: Array<{ label: string; color: string | null }> }>({
+    queryKey: ['mandate', 'tags'],
+    queryFn: async () => {
+      const { data } = await api.get<{ items: Array<{ label: string; color: string | null }> }>('/mandate/tags')
+      return data
+    },
+    enabled,
+    retry: false,
+  })
+}
+
+export function useMandateMembers(enabled = true) {
+  return useQuery<MandateMemberItem[]>({
+    queryKey: ['mandate', 'members'],
+    queryFn: async () => {
+      const { data } = await api.get<MandateMemberItem[]>('/mandate/members')
+      return data
+    },
+    enabled,
+    retry: false,
+  })
+}
+
+export function useAssignMandateReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (vars: { reportId: string; assigneeUserId: string | null; note?: string }) => {
+      const { data } = await api.post(`/mandate/reports/${vars.reportId}/assign`, {
+        assigneeUserId: vars.assigneeUserId,
+        note: vars.note,
+      })
+      return data
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['mandate'] })
+    },
+  })
+}
+
 export function useQuickRespond() {
   const qc = useQueryClient()
   return useMutation({
@@ -240,6 +307,7 @@ export function useQuickRespond() {
       templateId?: string
       newStatus?: ReportStatus
       advocate?: boolean
+      promisedInDays?: number
       noEvidence?: boolean
       archiveReason?: string
       media?: string[]
@@ -249,6 +317,7 @@ export function useQuickRespond() {
         templateId: vars.templateId,
         newStatus: vars.newStatus,
         advocate: vars.advocate,
+        promisedInDays: vars.promisedInDays,
         noEvidence: vars.noEvidence,
         archiveReason: vars.archiveReason,
         media: vars.media,

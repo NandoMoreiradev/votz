@@ -144,7 +144,7 @@ describe('ReportsService', () => {
 
       const result = await service.create(dto, { id: 'u1', type: 'CITIZEN', emailVerified: true })
 
-      expect(result).toEqual(created)
+      expect(result).toEqual(expect.objectContaining({ ...created, protocol: expect.any(String) }))
       expect(mockRepo.create).toHaveBeenCalledTimes(1)
       expect(mockTimeline.record).toHaveBeenCalledWith(
         expect.objectContaining({ reportId: 'r1', type: EventType.CREATED }),

@@ -51,8 +51,20 @@ export interface OrgNoteItem {
   createdAt: string
 }
 
+export type MandateSortBy = 'pressure' | 'oldest' | 'recent' | 'promised_asc'
+
+export interface MandateMemberItem {
+  userId: string
+  name: string | null
+  avatarUrl: string | null
+  roleName: string
+  canRespond: boolean
+  canAssign: boolean
+}
+
 export interface MandateInboxItem {
   id: string
+  protocolNumber?: number
   protocol: string
   title: string
   description: string
@@ -66,6 +78,16 @@ export interface MandateInboxItem {
   supportCount: number
   commentsCount: number
   advocatedByMe: boolean
+  promisedFor?: string | null
+  advocatedAt?: string | null
+  invitedToMe?: boolean
+  isRecipient?: boolean
+  assignment?: {
+    id: string
+    assignee: { id: string; name: string | null; avatarUrl: string | null } | null
+    note: string | null
+    createdAt: string
+  } | null
   internalTags?: OrgTagItem[]
   internalNotes?: OrgNoteItem[]
 }
@@ -109,6 +131,8 @@ export interface MandateInboxResponse {
   kpis: {
     unansweredCount: number
     advocatedInProgressCount: number
+    advocatedOverdueCount?: number
+    invitedPendingCount?: number
     resolvedThisMonthCount: number
     monthlyGoal: number | null
   }
@@ -199,17 +223,57 @@ export function useAtualizarStatusProposta(id: string) {
 }
 
 export function useMandateInbox(
-  params: { onlyUnanswered?: boolean; onlyAdvocated?: boolean; sortBy?: 'pressure' | 'recent' },
+  params: {
+    q?: string
+    onlyUnanswered?: boolean
+    onlyAdvocated?: boolean
+    onlyInvited?: boolean
+    tag?: string
+    assignee?: string
+    sortBy?: MandateSortBy
+  },
   enabled: boolean,
 ) {
   const qs = new URLSearchParams({ limit: '30', sortBy: params.sortBy ?? 'pressure' })
+  if (params.q?.trim()) qs.set('q', params.q.trim())
   if (params.onlyUnanswered) qs.set('onlyUnanswered', 'true')
   if (params.onlyAdvocated) qs.set('onlyAdvocated', 'true')
+  if (params.onlyInvited) qs.set('onlyInvited', 'true')
+  if (params.tag) qs.set('tag', params.tag)
+  if (params.assignee && params.assignee !== 'ALL') qs.set('assignee', params.assignee)
   return useQuery<MandateInboxResponse>({
     queryKey: ['mandate', 'inbox', params],
     queryFn: ({ signal }) => api<MandateInboxResponse>(`/mandate/inbox?${qs.toString()}`, { signal }),
     enabled,
     staleTime: 20_000,
+  })
+}
+
+export function useMandateOrgTags(enabled: boolean) {
+  return useQuery<{ items: Array<{ label: string; color: string | null }> }>({
+    queryKey: ['mandate', 'tags'],
+    queryFn: ({ signal }) =>
+      api<{ items: Array<{ label: string; color: string | null }> }>('/mandate/tags', { signal }),
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
+export function useMandateMembers(enabled: boolean) {
+  return useQuery<MandateMemberItem[]>({
+    queryKey: ['mandate', 'members'],
+    queryFn: ({ signal }) => api<MandateMemberItem[]>('/mandate/members', { signal }),
+    enabled,
+    staleTime: 60_000,
+  })
+}
+
+export function useAssignMandateReport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ reportId, assigneeUserId }: { reportId: string; assigneeUserId: string | null }) =>
+      api(`/mandate/reports/${reportId}/assign`, json({ assigneeUserId })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mandate'] }),
   })
 }
 

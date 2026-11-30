@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { IsArray, IsEnum, IsString, IsUrl, MinLength, MaxLength, IsBoolean, IsOptional, IsNumber, IsUUID, ArrayMaxSize, Matches } from 'class-validator'
-import { Transform } from 'class-transformer'
-import { Category, RecipientType } from '@votz/shared-types'
+import { IsArray, IsEnum, IsString, IsUrl, MinLength, MaxLength, IsBoolean, IsOptional, IsNumber, IsUUID, ArrayMaxSize, Matches, ValidateNested } from 'class-validator'
+import { Transform, Type } from 'class-transformer'
+import { Category, RecipientType, REPORT_MAX_INVITATIONS } from '@votz/shared-types'
+import { InvitedOrgDto } from './invite-orgs.dto'
 
 export class CreateReportDto {
   @ApiProperty({ example: 'Pothole on Main Street for 3 months without repair' })
@@ -87,4 +88,15 @@ export class CreateReportDto {
   @ArrayMaxSize(5)
   @IsOptional()
   media?: string[]
+
+  @ApiPropertyOptional({
+    type: [InvitedOrgDto],
+    description: `Outros políticos ou entidades convocados para acompanhar/se posicionar (máx. ${REPORT_MAX_INVITATIONS})`,
+  })
+  @IsArray()
+  @ArrayMaxSize(REPORT_MAX_INVITATIONS)
+  @ValidateNested({ each: true })
+  @Type(() => InvitedOrgDto)
+  @IsOptional()
+  invitedOrgs?: InvitedOrgDto[]
 }

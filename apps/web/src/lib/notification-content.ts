@@ -130,6 +130,7 @@ export function notificationContent(notification: AppNotification): { label: str
   if (type === 'NEW_COMMENT') return { label: `Novo comentário em ${title}.`, href }
   if (type === 'COMMENT_REPLY') return { label: `Alguém respondeu ao seu comentário em ${title}.`, href }
   if (type === 'NEW_REPORT_RECEIVED') return { label: `Novo relato direcionado à sua equipe: ${title}.`, href }
+  if (type === 'REPORT_INVITED') return { label: `Sua equipe foi convocada para acompanhar a pauta ${title}.`, href }
   if (type === 'REPORT_REASSIGNED') return { label: `O relato ${title} foi reatribuído à sua equipe.`, href }
   const org = typeof metadata?.orgName === 'string' && metadata.orgName.trim() ? metadata.orgName.trim() : null
   if (type === 'REPORT_DISPUTED') return { label: `Contestaram a resolução de ${title}. Responda com provas no relato.`, href }

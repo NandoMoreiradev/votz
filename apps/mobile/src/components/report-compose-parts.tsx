@@ -18,6 +18,7 @@ import { findCity, UF_LIST } from '../lib/ibge'
 import { digitsOnly, draftFromGps, editLocation, emptyLocation, formatCep, locationError, lookupCep, type LocationDraft } from '../lib/report-location'
 import type { MediaItem } from '../lib/report-media'
 import type { Recipient, RecipientKind } from '../lib/types'
+import { REPORT_MAX_INVITATIONS } from '@votz/shared-types'
 import { useAppTheme } from '../theme-context'
 
 function SectionTitle({ title, optional }: { title: string; optional?: boolean }) {
@@ -98,6 +99,136 @@ export function RecipientPicker({ value, onChange, disabled }: { value: Recipien
       </Pressable>)}
     </>}
   </View>
+}
+
+// ── Convocar múltiplos políticos ou entidades ───────────────────────────────
+
+export interface InvitedOrgChoice {
+  orgType: 'POLITICIAN' | 'ENTITY'
+  orgId: string
+  name: string
+  detail?: string
+}
+
+const INVITE_TABS: { value: 'POLITICIAN' | 'ENTITY'; label: string; placeholder: string }[] = [
+  { value: 'POLITICIAN', label: '+ Político', placeholder: 'Buscar político (ex.: senador, deputado…)' },
+  { value: 'ENTITY', label: '+ Entidade', placeholder: 'Buscar entidade pública…' },
+]
+
+export function InvitedOrgsPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: InvitedOrgChoice[]
+  onChange: (next: InvitedOrgChoice[]) => void
+  disabled?: boolean
+}) {
+  const { colors, theme } = useAppTheme()
+  const [tab, setTab] = useState<'POLITICIAN' | 'ENTITY'>('POLITICIAN')
+  const [search, setSearch] = useState('')
+  const results = useRecipientSearch(tab, search)
+  const current = INVITE_TABS.find((item) => item.value === tab)!
+  const box = { borderWidth: 0.5, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 10 } as const
+  const pill = (active: boolean) => ({ paddingVertical: 7, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? colors.action : colors.border, backgroundColor: active ? colors.tint : 'transparent' }) as const
+  const pillText = (active: boolean) => ({ fontSize: 13, fontFamily: theme.fonts.medium, color: active ? colors.action : colors.muted }) as const
+
+  const addOrg = (org: InvitedOrgChoice) => {
+    if (value.length >= REPORT_MAX_INVITATIONS) return
+    if (value.some((i) => i.orgType === org.orgType && i.orgId === org.orgId)) return
+    onChange([...value, org])
+    setSearch('')
+  }
+
+  const removeOrg = (orgType: 'POLITICIAN' | 'ENTITY', orgId: string) => {
+    onChange(value.filter((i) => !(i.orgType === orgType && i.orgId === orgId)))
+  }
+
+  return (
+    <View style={box}>
+      <SectionTitle title={`Convocar políticos ou entidades (até ${REPORT_MAX_INVITATIONS})`} optional />
+      <Text style={{ fontSize: 12, color: colors.muted }}>
+        Para pautas coletivas ou nacionais (ex.: vários senadores). Eles serão notificados e poderão avocar o relato.
+      </Text>
+
+      {value.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {value.map((org) => (
+            <View
+              key={`${org.orgType}:${org.orgId}`}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.action,
+                backgroundColor: colors.tint,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontFamily: theme.fonts.medium, color: colors.primary }}>{org.name}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remover ${org.name}`}
+                disabled={disabled}
+                onPress={() => removeOrg(org.orgType, org.orgId)}
+              >
+                <X size={13} color={colors.action} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {value.length < REPORT_MAX_INVITATIONS && (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {INVITE_TABS.map((item) => (
+              <Pressable
+                key={item.value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === item.value }}
+                disabled={disabled}
+                onPress={() => { setTab(item.value); setSearch('') }}
+                style={pill(tab === item.value)}
+              >
+                <Text style={pillText(tab === item.value)}>{item.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Field
+            accessibilityLabel={`Buscar ${current.label}`}
+            placeholder={current.placeholder}
+            value={search}
+            onChangeText={setSearch}
+            autoCorrect={false}
+            maxLength={80}
+            editable={!disabled}
+          />
+          {results.isFetching && search.trim().length >= 2 && <ActivityIndicator color={colors.action} />}
+          {results.isError && <ErrorText message="Não foi possível buscar agora. Tente de novo." />}
+          {results.data?.length === 0 && !results.isFetching && (
+            <Text style={{ fontSize: 12, color: colors.muted }}>Nada encontrado com esse nome.</Text>
+          )}
+          {results.data?.map((option) => (
+            <Pressable
+              key={option.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Convocar ${option.name}`}
+              disabled={disabled}
+              onPress={() => addOrg({ orgType: tab, orgId: option.id, name: option.name, detail: option.detail })}
+              style={{ paddingVertical: 8, gap: 2 }}
+            >
+              <Text style={{ fontSize: 14, color: colors.primary }}>+ {option.name}</Text>
+              {!!option.detail && <Text style={{ fontSize: 11, color: colors.muted }}>{option.detail}</Text>}
+            </Pressable>
+          ))}
+        </>
+      )}
+    </View>
+  )
 }
 
 // ── Localização ─────────────────────────────────────────────────────────────

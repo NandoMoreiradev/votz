@@ -20,6 +20,7 @@ import { Public } from '../auth/decorators/public.decorator'
 import { RequiresFeature } from '../auth/decorators/requires-feature.decorator'
 import { PlanGuard } from '../auth/guards/plan.guard'
 import {
+  AssignMandateReportDto,
   CreateReplyTemplateDto,
   CreateReportNoteDto,
   CreateReportTagDto,
@@ -53,6 +54,35 @@ export class MandateController {
   @ApiOperation({ summary: 'Caixa priorizada do mandato com KPIs e filtros territoriais' })
   getInbox(@CurrentUser() user: ActingUser, @Query() query: MandateInboxQueryDto) {
     return this.mandate.getInbox(user, query)
+  }
+
+  @Get('tags')
+  @ApiBearerAuth()
+  @RequiresFeature('respond_reports', undefined, OrgPermission.VIEW_ANALYTICS)
+  @ApiOperation({ summary: 'Listar etiquetas (tags internas) distintas usadas pela organização' })
+  listOrgTags(@CurrentUser() user: ActingUser) {
+    return this.mandate.listOrgTags(user)
+  }
+
+  @Get('members')
+  @ApiBearerAuth()
+  @RequiresFeature('respond_reports', undefined, OrgPermission.VIEW_ANALYTICS)
+  @ApiOperation({ summary: 'Listar membros ativos da organização disponíveis para atribuição na caixa' })
+  listAssignableMembers(@CurrentUser() user: ActingUser) {
+    return this.mandate.listAssignableMembers(user)
+  }
+
+  @Post('reports/:reportId/assign')
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
+  @RequiresFeature('respond_reports', undefined, OrgPermission.ASSIGN_REPORTS)
+  @ApiOperation({ summary: 'Atribuir ou reatribuir responsável interno (assessor/membro) por um relato na caixa' })
+  assignReport(
+    @CurrentUser() user: ActingUser,
+    @Param('reportId', ParseUUIDPipe) reportId: string,
+    @Body() dto: AssignMandateReportDto,
+  ) {
+    return this.mandate.assignReport(user, reportId, dto)
   }
 
   @Post('inbox/:reportId/respond')

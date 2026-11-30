@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common'
 import {
   EventType,
+  MembershipStatus,
   NotificationType,
   OrgPermission,
   OrgType,
@@ -14,7 +15,12 @@ import {
   ReportStatus,
   WebhookEventType,
 } from '@prisma/client'
-import { ArchiveReason as SharedArchiveReason, hasFeature } from '@votz/shared-types'
+import {
+  ArchiveReason as SharedArchiveReason,
+  formatReportProtocol,
+  hasFeature,
+  parseProtocolNumberQuery,
+} from '@votz/shared-types'
 import { toSaoPauloDateString } from '../analytics/analytics.constants'
 import { resolvePoliticianTerritory } from '../analytics/analytics.scope'
 import { ActingUser, requireActingOrg } from '../auth/acting-org'
@@ -25,6 +31,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ShareCardsService } from '../share-cards/share-cards.service'
 import { WebhooksService } from '../webhooks/webhooks.service'
 import {
+  AssignMandateReportDto,
   MandateInboxQueryDto,
   QuickRespondDto,
   UpdateMandateGoalDto,
@@ -133,12 +140,12 @@ export class MandateService {
   async getInbox(user: ActingUser, query: MandateInboxQueryDto) {
     const ctx = await this.resolveMandateContext(user, OrgPermission.VIEW_ANALYTICS)
 
+    // "onlyAdvocated" e "onlyInvited" são liberados para todos os planos (gestão básica de compromissos e convocações).
     const hasAdvancedFilter = Boolean(
       query.category ||
         query.cell7 ||
         query.stalledDays ||
-        query.onlyUnanswered ||
-        query.onlyAdvocated,
+        query.onlyUnanswered,
     )
     const fullAnalyticsEnabled = hasFeature(ctx.orgPlanType, ctx.plan, 'analytics_full')
     if (hasAdvancedFilter && !fullAnalyticsEnabled) {
@@ -146,41 +153,145 @@ export class MandateService {
     }
 
     const baseTerritoryWhere = this.buildTerritoryWhere(ctx.territory)
-    const where: Prisma.ReportWhereInput = { ...baseTerritoryWhere }
+    const orgScopeAdvocacy: Prisma.ReportWhereInput = {
+      advocacies: { some: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null } },
+    }
+    const orgScopeInvitation: Prisma.ReportWhereInput = {
+      invitations: { some: { orgType: ctx.orgType, orgId: ctx.orgId } },
+    }
+
+    const andClauses: Prisma.ReportWhereInput[] = [
+      { moderationStatus: { not: 'HIDDEN' } },
+    ]
+
+    if (query.onlyAdvocated) {
+      andClauses.push(orgScopeAdvocacy)
+    } else if (query.onlyInvited) {
+      andClauses.push(orgScopeInvitation)
+    } else {
+      andClauses.push({
+        OR: [baseTerritoryWhere, orgScopeAdvocacy, orgScopeInvitation],
+      })
+    }
+
+    if (query.onlyAdvocated && query.onlyInvited) {
+      andClauses.push(orgScopeInvitation)
+    }
 
     if (query.status) {
-      where.status = query.status
+      andClauses.push({ status: query.status })
     }
     if (query.q?.trim()) {
       const q = query.q.trim()
-      where.OR = [
-        { title: { contains: q, mode: 'insensitive' } },
-        { neighborhood: { contains: q, mode: 'insensitive' } },
-        { city: { contains: q, mode: 'insensitive' } },
-      ]
+      const protocolNum = parseProtocolNumberQuery(q)
+      andClauses.push({
+        OR: [
+          { title: { contains: q, mode: 'insensitive' } },
+          { neighborhood: { contains: q, mode: 'insensitive' } },
+          { city: { contains: q, mode: 'insensitive' } },
+          ...(protocolNum ? [{ protocolNumber: protocolNum }] : []),
+        ],
+      })
     }
     if (query.category) {
-      where.category = query.category
+      andClauses.push({ category: query.category })
     }
     if (query.cell7) {
-      where.cell7 = query.cell7
+      andClauses.push({ cell7: query.cell7 })
     }
     if (query.stalledDays) {
       const cutoff = new Date(Date.now() - query.stalledDays * 24 * 60 * 60 * 1000)
-      where.status = query.status ?? { in: OPEN_STATUSES }
-      where.updatedAt = { lt: cutoff }
+      andClauses.push({ status: query.status ?? { in: OPEN_STATUSES } })
+      andClauses.push({ updatedAt: { lt: cutoff } })
     }
     if (query.onlyUnanswered) {
-      where.firstResponseAt = null
-      where.status = query.status ?? { in: OPEN_STATUSES }
+      andClauses.push({ firstResponseAt: null })
+      andClauses.push({ status: query.status ?? { in: OPEN_STATUSES } })
     }
-    if (query.onlyAdvocated) {
-      where.advocacies = { some: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null } }
+    if (query.tag?.trim()) {
+      andClauses.push({
+        orgTags: { some: { orgType: ctx.orgType, orgId: ctx.orgId, label: query.tag.trim() } },
+      })
     }
+    if (query.assignee === 'MINE') {
+      andClauses.push({
+        assignments: {
+          some: { orgType: ctx.orgType, orgId: ctx.orgId, active: true, assigneeUserId: user.id },
+        },
+      })
+    } else if (query.assignee === 'UNASSIGNED') {
+      andClauses.push({
+        assignments: {
+          none: { orgType: ctx.orgType, orgId: ctx.orgId, active: true },
+        },
+      })
+    } else if (query.assignee && query.assignee !== 'ALL') {
+      andClauses.push({
+        assignments: {
+          some: {
+            orgType: ctx.orgType,
+            orgId: ctx.orgId,
+            active: true,
+            assigneeUserId: query.assignee,
+          },
+        },
+      })
+    }
+
+    const where: Prisma.ReportWhereInput = { AND: andClauses }
 
     const page = query.page ?? 1
     const limit = query.limit ?? 20
     const skip = (page - 1) * limit
+
+    const reportSelect = {
+      id: true,
+      protocolNumber: true,
+      title: true,
+      description: true,
+      category: true,
+      status: true,
+      state: true,
+      city: true,
+      neighborhood: true,
+      cell7: true,
+      pressureScore: true,
+      firstResponseAt: true,
+      resolvedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      recipientType: true,
+      recipientId: true,
+      // NUNCA expor authorId / author / PII de cidadão
+      _count: { select: { votes: { where: { type: 'SUPPORT' as const } }, comments: true } },
+      advocacies: {
+        where: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null },
+        select: { id: true, promisedFor: true, createdAt: true },
+      },
+      invitations: {
+        where: { orgType: ctx.orgType, orgId: ctx.orgId },
+        select: { id: true, createdAt: true },
+      },
+      assignments: {
+        where: { orgType: ctx.orgType, orgId: ctx.orgId, active: true },
+        take: 1,
+        select: { id: true, assigneeUserId: true, note: true, createdAt: true },
+      },
+      timeline: {
+        where: {
+          type: { in: [EventType.RESPONDED, EventType.STATUS_CHANGED, EventType.RESOLVED, EventType.UPDATE] },
+        },
+        orderBy: { createdAt: 'desc' as const },
+        take: 5,
+        select: {
+          id: true,
+          type: true,
+          content: true,
+          metadata: true,
+          createdAt: true,
+        },
+      },
+    }
 
     const orderBy: Prisma.ReportOrderByWithRelationInput[] =
       query.sortBy === 'oldest'
@@ -189,8 +300,12 @@ export class MandateService {
           ? [{ createdAt: 'desc' }]
           : [{ pressureScore: 'desc' }, { createdAt: 'asc' }]
 
-    const todaySp = toSaoPauloDateString(new Date())
+    const now = new Date()
+    const todaySp = toSaoPauloDateString(now)
     const monthStart = new Date(`${todaySp.slice(0, 7)}-01T03:00:00.000Z`)
+
+    const usePromisedSort =
+      query.sortBy === 'promised_asc' && Boolean(this.prisma.reportAdvocacy?.findMany)
 
     const [
       settings,
@@ -198,54 +313,33 @@ export class MandateService {
       reports,
       unansweredCount,
       advocatedInProgressCount,
+      advocatedOverdueCount,
+      invitedPendingCount,
       resolvedThisMonthCount,
     ] = await Promise.all([
       this.digest.getOrInitSettings(ctx.orgType, ctx.orgId),
-      this.prisma.report.count({ where }),
-      this.prisma.report.findMany({
-        where,
-        orderBy,
-        skip,
-        take: limit,
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          category: true,
-          status: true,
-          state: true,
-          city: true,
-          neighborhood: true,
-          cell7: true,
-          pressureScore: true,
-          firstResponseAt: true,
-          resolvedAt: true,
-          createdAt: true,
-          updatedAt: true,
-          recipientType: true,
-          recipientId: true,
-          // NUNCA expor authorId / author / PII de cidadão
-          _count: { select: { votes: { where: { type: 'SUPPORT' } }, comments: true } },
-          advocacies: {
-            where: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null },
-            select: { id: true },
-          },
-          timeline: {
-            where: {
-              type: { in: [EventType.RESPONDED, EventType.STATUS_CHANGED, EventType.RESOLVED, EventType.UPDATE] },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 5,
-            select: {
-              id: true,
-              type: true,
-              content: true,
-              metadata: true,
-              createdAt: true,
-            },
-          },
-        },
-      }),
+      usePromisedSort
+        ? this.prisma.reportAdvocacy.count({
+            where: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null, report: where },
+          })
+        : this.prisma.report.count({ where }),
+      usePromisedSort
+        ? this.prisma.reportAdvocacy
+            .findMany({
+              where: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null, report: where },
+              orderBy: [{ promisedFor: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+              skip,
+              take: limit,
+              select: { report: { select: reportSelect } },
+            })
+            .then((rows) => rows.map((row) => row.report))
+        : this.prisma.report.findMany({
+            where,
+            orderBy,
+            skip,
+            take: limit,
+            select: reportSelect,
+          }),
       this.prisma.report.count({
         where: {
           ...baseTerritoryWhere,
@@ -255,9 +349,31 @@ export class MandateService {
       }),
       this.prisma.report.count({
         where: {
-          ...baseTerritoryWhere,
+          moderationStatus: { not: 'HIDDEN' },
           status: { in: [...OPEN_STATUSES, ReportStatus.DISPUTED] },
           advocacies: { some: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null } },
+        },
+      }),
+      this.prisma.report.count({
+        where: {
+          moderationStatus: { not: 'HIDDEN' },
+          status: { in: [...OPEN_STATUSES, ReportStatus.DISPUTED] },
+          advocacies: {
+            some: {
+              orgType: ctx.orgType,
+              orgId: ctx.orgId,
+              closedAt: null,
+              promisedFor: { lt: now },
+            },
+          },
+        },
+      }),
+      this.prisma.report.count({
+        where: {
+          moderationStatus: { not: 'HIDDEN' },
+          status: { in: [...OPEN_STATUSES, ReportStatus.DISPUTED] },
+          invitations: { some: { orgType: ctx.orgType, orgId: ctx.orgId } },
+          advocacies: { none: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null } },
         },
       }),
       this.prisma.report.count({
@@ -270,19 +386,36 @@ export class MandateService {
     ])
 
     const reportIds = reports.map((r) => r.id)
-    const [tags, notes] =
+    const assigneeIds = Array.from(
+      new Set(
+        reports
+          .map((r) => r.assignments?.[0]?.assigneeUserId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    )
+
+    const [tags, notes, assignees] = await Promise.all([
       reportIds.length > 0
-        ? await Promise.all([
-            this.prisma.orgReportTag.findMany({
-              where: { orgType: ctx.orgType, orgId: ctx.orgId, reportId: { in: reportIds } },
-              orderBy: { createdAt: 'asc' },
-            }),
-            this.prisma.orgReportNote.findMany({
-              where: { orgType: ctx.orgType, orgId: ctx.orgId, reportId: { in: reportIds } },
-              orderBy: { createdAt: 'desc' },
-            }),
-          ])
-        : [[], []]
+        ? this.prisma.orgReportTag.findMany({
+            where: { orgType: ctx.orgType, orgId: ctx.orgId, reportId: { in: reportIds } },
+            orderBy: { createdAt: 'asc' },
+          })
+        : Promise.resolve([]),
+      reportIds.length > 0
+        ? this.prisma.orgReportNote.findMany({
+            where: { orgType: ctx.orgType, orgId: ctx.orgId, reportId: { in: reportIds } },
+            orderBy: { createdAt: 'desc' },
+          })
+        : Promise.resolve([]),
+      assigneeIds.length > 0
+        ? this.prisma.user.findMany({
+            where: { id: { in: assigneeIds } },
+            select: { id: true, name: true, avatarUrl: true },
+          })
+        : Promise.resolve([]),
+    ])
+
+    const assigneeMap = new Map(assignees.map((u) => [u.id, u]))
 
     const tagsByReport = new Map<string, typeof tags>()
     for (const tag of tags) {
@@ -299,12 +432,19 @@ export class MandateService {
     }
 
     const items = reports.map((r) => {
-      const advocatedByMe = r.advocacies.length > 0
+      const activeAdvocacy = r.advocacies?.[0] ?? null
+      const advocatedByMe = Boolean(activeAdvocacy)
+      const invitedToMe = (r.invitations?.length ?? 0) > 0
       const isRecipient = r.recipientType === ctx.orgType && r.recipientId === ctx.orgId
+      const activeAssign = r.assignments?.[0] ?? null
+      const assigneeUser = activeAssign?.assigneeUserId
+        ? assigneeMap.get(activeAssign.assigneeUserId) ?? null
+        : null
 
       return {
         id: r.id,
-        protocol: r.id.slice(0, 8).toUpperCase(),
+        protocolNumber: r.protocolNumber,
+        protocol: formatReportProtocol(r.protocolNumber, r.createdAt, r.id),
         title: r.title,
         description: r.description,
         category: r.category,
@@ -321,7 +461,18 @@ export class MandateService {
         supportCount: r._count.votes,
         commentsCount: r._count.comments,
         advocatedByMe,
+        promisedFor: activeAdvocacy?.promisedFor ?? null,
+        advocatedAt: activeAdvocacy?.createdAt ?? null,
+        invitedToMe,
         isRecipient,
+        assignment: activeAssign
+          ? {
+              id: activeAssign.id,
+              assignee: assigneeUser,
+              note: activeAssign.note,
+              createdAt: activeAssign.createdAt,
+            }
+          : null,
         internalTags: tagsByReport.get(r.id) ?? [],
         internalNotes: notesByReport.get(r.id) ?? [],
         recentTimeline: r.timeline,
@@ -332,6 +483,8 @@ export class MandateService {
       kpis: {
         unansweredCount,
         advocatedInProgressCount,
+        advocatedOverdueCount,
+        invitedPendingCount,
         resolvedThisMonthCount,
         monthlyGoal: settings.monthlyGoal,
       },
@@ -355,6 +508,124 @@ export class MandateService {
     }
   }
 
+  async listOrgTags(user: ActingUser) {
+    const ctx = await this.resolveMandateContext(user, OrgPermission.VIEW_ANALYTICS)
+    const rows = await this.prisma.orgReportTag.findMany({
+      where: { orgType: ctx.orgType, orgId: ctx.orgId },
+      select: { label: true, color: true },
+      distinct: ['label'],
+      orderBy: { label: 'asc' },
+    })
+    return { items: rows }
+  }
+
+  async listAssignableMembers(user: ActingUser) {
+    const ctx = await this.resolveMandateContext(user, OrgPermission.VIEW_ANALYTICS)
+    const members = await this.prisma.orgMembership.findMany({
+      where: { orgType: ctx.orgType, orgId: ctx.orgId, status: MembershipStatus.ACTIVE },
+      select: {
+        userId: true,
+        user: { select: { id: true, name: true, avatarUrl: true } },
+        role: { select: { id: true, name: true, permissions: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    })
+    return members.map((m) => ({
+      userId: m.userId,
+      name: m.user.name,
+      avatarUrl: m.user.avatarUrl,
+      roleName: m.role.name,
+      canRespond: m.role.permissions.includes(OrgPermission.RESPOND_REPORTS),
+      canAssign: m.role.permissions.includes(OrgPermission.ASSIGN_REPORTS),
+    }))
+  }
+
+  async assignReport(user: ActingUser, reportId: string, dto: AssignMandateReportDto) {
+    const ctx = await this.resolveMandateContext(user, OrgPermission.ASSIGN_REPORTS)
+    const report = await this.prisma.report.findUnique({
+      where: { id: reportId },
+      select: { id: true, title: true, moderationStatus: true },
+    })
+    if (!report || report.moderationStatus === 'HIDDEN') {
+      throw new NotFoundException('Relato não encontrado.')
+    }
+
+    const assigneeUserId = dto.assigneeUserId ?? null
+    if (assigneeUserId) {
+      const membership = await this.prisma.orgMembership.findFirst({
+        where: {
+          orgType: ctx.orgType,
+          orgId: ctx.orgId,
+          userId: assigneeUserId,
+          status: MembershipStatus.ACTIVE,
+        },
+        select: { userId: true },
+      })
+      if (!membership) {
+        throw new BadRequestException('O usuário selecionado não é um membro ativo desta organização.')
+      }
+    }
+
+    const now = new Date()
+    const cleanNote = dto.note?.trim() || null
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.orgReportAssignment.updateMany({
+        where: { orgType: ctx.orgType, orgId: ctx.orgId, reportId, active: true },
+        data: { active: false, endedAt: now },
+      })
+      if (assigneeUserId) {
+        await tx.orgReportAssignment.create({
+          data: {
+            orgType: ctx.orgType,
+            orgId: ctx.orgId,
+            reportId,
+            assigneeUserId,
+            assignedById: user.id,
+            active: true,
+            note: cleanNote,
+          },
+        })
+      }
+    })
+
+    if (assigneeUserId && assigneeUserId !== user.id) {
+      this.notifications
+        ?.notifyMany?.({
+          userIds: [assigneeUserId],
+          type: NotificationType.REPORT_ASSIGNED,
+          reportId,
+          metadata: { reportTitle: report.title, orgName: ctx.orgName },
+        })
+        ?.catch(() => null)
+    }
+
+    await recordOrgAudit(this.prisma, {
+      action: 'CREATED',
+      orgType: ctx.orgType,
+      orgId: ctx.orgId,
+      itemType: 'ORG_REPORT_ASSIGNMENT',
+      itemId: reportId,
+      actorId: user.id,
+      summary: assigneeUserId
+        ? `Relato atribuído internamente ao membro ${assigneeUserId}`
+        : 'Atribuição interna do relato removida',
+    })
+
+    const assignee = assigneeUserId
+      ? await this.prisma.user.findUnique({
+          where: { id: assigneeUserId },
+          select: { id: true, name: true, avatarUrl: true },
+        })
+      : null
+
+    return {
+      reportId,
+      assignee,
+      note: cleanNote,
+    }
+  }
+
   /**
    * Ação rápida na caixa do mandato. Usa as MESMAS regras da página do relato (ReportLifecycleService):
    * só o destinatário muda status; quem não é destinatário precisa avocar para publicar.
@@ -366,6 +637,8 @@ export class MandateService {
       where: { id: reportId },
       select: {
         id: true,
+        protocolNumber: true,
+        createdAt: true,
         category: true,
         status: true,
         state: true,
@@ -379,15 +652,25 @@ export class MandateService {
           where: { orgType: ctx.orgType, orgId: ctx.orgId, closedAt: null },
           select: { id: true },
         },
+        invitations: {
+          where: { orgType: ctx.orgType, orgId: ctx.orgId },
+          select: { id: true },
+        },
       },
     })
 
     if (!report || report.moderationStatus === 'HIDDEN') throw new NotFoundException('Relato não encontrado.')
-    if (report.state !== ctx.territory.state) {
-      throw new ForbiddenException('Relato fora do território deste mandato.')
-    }
-    if (ctx.territory.cityKey && report.cityKey !== ctx.territory.cityKey) {
-      throw new ForbiddenException('Relato fora do município deste mandato.')
+    const isRecipient = report.recipientType === ctx.orgType && report.recipientId === ctx.orgId
+    const alreadyAdvocated = (report.advocacies?.length ?? 0) > 0
+    const isInvited = (report.invitations?.length ?? 0) > 0
+
+    if (!isRecipient && !isInvited && !alreadyAdvocated) {
+      if (report.state !== ctx.territory.state) {
+        throw new ForbiddenException('Relato fora do território deste mandato.')
+      }
+      if (ctx.territory.cityKey && report.cityKey !== ctx.territory.cityKey) {
+        throw new ForbiddenException('Relato fora do município deste mandato.')
+      }
     }
 
     let renderedMessage = dto.message?.trim() ?? ''
@@ -402,7 +685,7 @@ export class MandateService {
         throw new NotFoundException('Modelo de resposta não encontrado.')
       }
       renderedMessage = this.templates.renderTemplateBody(template.body, {
-        protocolo: report.id.slice(0, 8).toUpperCase(),
+        protocolo: formatReportProtocol(report.protocolNumber, report.createdAt, report.id),
         bairro: report.neighborhood ?? report.city ?? report.state ?? 'Território',
         categoria: report.category,
         prazo: 'os próximos dias',
@@ -417,8 +700,6 @@ export class MandateService {
       renderedMessage = this.templates.sanitizePlainText(renderedMessage, 'Mensagem')
     }
 
-    const isRecipient = report.recipientType === ctx.orgType && report.recipientId === ctx.orgId
-    const alreadyAdvocated = report.advocacies.length > 0
     const shouldAdvocate = dto.advocate === true && !alreadyAdvocated
 
     if (!renderedMessage && !dto.newStatus && !shouldAdvocate) {
@@ -438,7 +719,12 @@ export class MandateService {
 
     let advocated = alreadyAdvocated
     if (shouldAdvocate) {
-      await this.lifecycle.advocate(report.id, user, { orgType: ctx.orgType as 'POLITICIAN' | 'ENTITY', orgId: ctx.orgId })
+      const target = { orgType: ctx.orgType as 'POLITICIAN' | 'ENTITY', orgId: ctx.orgId }
+      if (dto.promisedInDays) {
+        await this.lifecycle.advocate(report.id, user, target, { promisedInDays: dto.promisedInDays })
+      } else {
+        await this.lifecycle.advocate(report.id, user, target)
+      }
       advocated = true
     }
 

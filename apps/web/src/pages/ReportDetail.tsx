@@ -595,6 +595,12 @@ export function ReportDetail() {
   const [showReatribuir, setShowReatribuir] = useState(false)
   const [reatribuirSearch, setReatribuirSearch] = useState('')
   const [reatribuirType, setReatribuirType] = useState<'POLITICIAN' | 'ENTITY'>('POLITICIAN')
+  const [showInvitePanel, setShowInvitePanel] = useState(false)
+  const [inviteSearch, setInviteSearch] = useState('')
+  const [inviteType, setInviteType] = useState<'POLITICIAN' | 'ENTITY'>('POLITICIAN')
+  const [inviteError, setInviteError] = useState('')
+  const [protocolCopied, setProtocolCopied] = useState(false)
+
   const { data: politiciansSearch } = usePoliticians({
     search: reatribuirSearch.length >= 2 ? reatribuirSearch : undefined,
     status: 'ATIVO',
@@ -604,6 +610,33 @@ export function ReportDetail() {
   const { data: entitiesSearch } = useEntities({
     search: reatribuirSearch.length >= 2 ? reatribuirSearch : undefined,
     enabled: showReatribuir && reatribuirType === 'ENTITY',
+  })
+
+  const { data: invitePoliticiansSearch } = usePoliticians({
+    search: inviteSearch.length >= 2 ? inviteSearch : undefined,
+    status: 'ATIVO',
+    enabled: showInvitePanel && inviteType === 'POLITICIAN',
+  })
+
+  const { data: inviteEntitiesSearch } = useEntities({
+    search: inviteSearch.length >= 2 ? inviteSearch : undefined,
+    enabled: showInvitePanel && inviteType === 'ENTITY',
+  })
+
+  const inviteOrgMutation = useMutation({
+    mutationFn: (org: { orgType: 'POLITICIAN' | 'ENTITY'; orgId: string }) =>
+      api.post(`/reports/${id}/invitations`, { invitedOrgs: [org] }).then((r) => r.data),
+    onSuccess: () => {
+      setInviteError('')
+      setInviteSearch('')
+      qc.invalidateQueries({ queryKey: ['report', id] })
+    },
+    onError: (err: unknown) => {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        'Não foi possível convocar.'
+      setInviteError(msg)
+    },
   })
 
   const recipientPoliticianId = report?.recipientType === RecipientType.POLITICIAN ? report.recipientId : null
@@ -665,6 +698,30 @@ export function ReportDetail() {
               <Badges>
                 <CategoryBadge category={report.category} />
                 <StatusBadge status={report.status} />
+                {report.protocol && (
+                  <button
+                    type="button"
+                    title="Copiar número de protocolo"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(report.protocol!).catch(() => null)
+                      setProtocolCopied(true)
+                      setTimeout(() => setProtocolCopied(false), 1800)
+                    }}
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                      border: '1px solid rgba(26,26,46,0.2)',
+                      background: 'transparent',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {protocolCopied ? 'Protocolo copiado ✓' : `#${report.protocol}`}
+                  </button>
+                )}
                 <ContextNoteMenuScope
                   targetType={ContextNoteTargetType.REPORT}
                   targetId={report.id}
@@ -748,6 +805,188 @@ export function ReportDetail() {
 
               <LifecycleNotice report={report} isAuthor={isAuthor} />
               <AdvocacyCommitments report={report} />
+
+              {((report.invitations && report.invitations.length > 0) ||
+                isAuthor ||
+                user?.type === 'ADMIN' ||
+                user?.type === 'MODERATOR') && (
+                <div
+                  style={{
+                    marginTop: 14,
+                    marginBottom: 14,
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(26,26,46,0.12)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <strong style={{ fontSize: 13 }}>
+                      Convocados para esta pauta ({report.invitations?.length ?? 0})
+                    </strong>
+                    {(isAuthor || user?.type === 'ADMIN' || user?.type === 'MODERATOR') && (
+                      <button
+                        type="button"
+                        onClick={() => setShowInvitePanel((v) => !v)}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          padding: '4px 10px',
+                          borderRadius: 6,
+                          border: '1px solid rgba(26,26,46,0.2)',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {showInvitePanel ? 'Fechar' : '+ Convocar político ou entidade'}
+                      </button>
+                    )}
+                  </div>
+
+                  {report.invitations && report.invitations.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                      {report.invitations.map((inv) => (
+                        <Link
+                          key={`${inv.orgType}:${inv.orgId}`}
+                          to={inv.orgType === 'POLITICIAN' ? `/politico/${inv.orgId}` : `/entidade/${inv.orgId}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            border: '1px solid rgba(26,26,46,0.15)',
+                            fontSize: 12,
+                            textDecoration: 'none',
+                            color: 'inherit',
+                          }}
+                        >
+                          <strong>{inv.name}</strong>
+                          {inv.subtitle && <span style={{ opacity: 0.7 }}>· {inv.subtitle}</span>}
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: inv.advocated ? '#2DC653' : '#64748B',
+                            }}
+                          >
+                            {inv.advocated ? '· Avocou' : '· Aguardando'}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+
+                  {showInvitePanel && (
+                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(26,26,46,0.08)' }}>
+                      <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => { setInviteType('POLITICIAN'); setInviteSearch('') }}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            border: '1px solid rgba(26,26,46,0.25)',
+                            fontSize: 12,
+                            fontWeight: inviteType === 'POLITICIAN' ? 700 : 400,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Político
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setInviteType('ENTITY'); setInviteSearch('') }}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            border: '1px solid rgba(26,26,46,0.25)',
+                            fontSize: 12,
+                            fontWeight: inviteType === 'ENTITY' ? 700 : 400,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Entidade pública
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder={
+                          inviteType === 'POLITICIAN'
+                            ? 'Digite o nome do político (mín. 2 letras)...'
+                            : 'Digite o nome da entidade (mín. 2 letras)...'
+                        }
+                        value={inviteSearch}
+                        onChange={(e) => setInviteSearch(e.target.value)}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: 6,
+                          border: '1px solid rgba(26,26,46,0.2)',
+                          fontSize: 13,
+                        }}
+                      />
+                      {inviteError && (
+                        <div style={{ color: '#E63946', fontSize: 12, marginTop: 6 }}>{inviteError}</div>
+                      )}
+                      {inviteSearch.length >= 2 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
+                          {inviteType === 'POLITICIAN'
+                            ? (invitePoliticiansSearch?.data ?? []).slice(0, 6).map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  disabled={inviteOrgMutation.isPending}
+                                  onClick={() =>
+                                    inviteOrgMutation.mutate({ orgType: 'POLITICIAN', orgId: p.id })
+                                  }
+                                  style={{
+                                    textAlign: 'left',
+                                    padding: '6px 10px',
+                                    borderRadius: 6,
+                                    border: '1px solid rgba(26,26,46,0.12)',
+                                    background: 'transparent',
+                                    cursor: 'pointer',
+                                    fontSize: 13,
+                                  }}
+                                >
+                                  + {p.name} ({[p.office, p.state].filter(Boolean).join(' · ')})
+                                </button>
+                              ))
+                            : (inviteEntitiesSearch?.data ?? []).slice(0, 6).map((ent) => (
+                                <button
+                                  key={ent.id}
+                                  type="button"
+                                  disabled={inviteOrgMutation.isPending}
+                                  onClick={() =>
+                                    inviteOrgMutation.mutate({ orgType: 'ENTITY', orgId: ent.id })
+                                  }
+                                  style={{
+                                    textAlign: 'left',
+                                    padding: '6px 10px',
+                                    borderRadius: 6,
+                                    border: '1px solid rgba(26,26,46,0.12)',
+                                    background: 'transparent',
+                                    cursor: 'pointer',
+                                    fontSize: 13,
+                                  }}
+                                >
+                                  + {ent.legalName} ({[ent.city, ent.state].filter(Boolean).join('/')})
+                                </button>
+                              ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {report.media && report.media.length > 0 && (() => {
                 // Foto de relato é prova: aparece inteira na moldura padrão (fundo desfocado), nunca recortada.

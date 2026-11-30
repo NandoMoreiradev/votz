@@ -118,6 +118,8 @@ export function buildPushPayload(
   switch (type) {
     case NotificationType.NEW_REPORT_RECEIVED:
       return { title: 'Novo relato recebido', body: `Você recebeu um novo relato: ${reportTitle}.`, data }
+    case NotificationType.REPORT_INVITED:
+      return { title: 'Convocação para pauta', body: `Sua equipe foi convocada para acompanhar ${reportTitle}.`, data }
     case NotificationType.REPORT_REASSIGNED:
       return { title: 'Relato atribuído', body: `O relato ${reportTitle} foi direcionado para sua equipe.`, data }
     case NotificationType.REPORT_DISPUTED:

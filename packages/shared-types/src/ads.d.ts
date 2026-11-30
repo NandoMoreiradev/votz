@@ -855,6 +855,7 @@ export declare const AD_VIEWABILITY: {
     readonly MIN_VISIBLE_RATIO: 0.5;
     readonly MIN_VISIBLE_MS: 1000;
 };
+/** Onde o anúncio aparece. `FEED_SIDEBAR` é o espaço na barra lateral do feed de publicações (site). */
 export declare const AD_SURFACES: readonly ["FEED_FOR_YOU", "FEED_RECENT", "FEED_CITY", "FEED_SIDEBAR"];
 export type AdSurface = (typeof AD_SURFACES)[number];
 /**

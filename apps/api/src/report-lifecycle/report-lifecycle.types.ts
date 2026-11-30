@@ -10,6 +10,7 @@ export type LifecycleActor =
       orgId: string
       orgName: string
       isRecipient: boolean
+      isInvited: boolean
       hasActiveAdvocacy: boolean
     }
 

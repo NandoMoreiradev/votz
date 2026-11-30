@@ -87,8 +87,20 @@ export interface ReportAdvocacyCard {
   closedReason: 'WITHDRAWN' | 'MANDATE_ENDED' | null
 }
 
+export interface ReportInvitationCard {
+  orgType: 'POLITICIAN' | 'ENTITY'
+  orgId: string
+  name: string
+  avatarUrl: string | null
+  subtitle: string | null
+  advocated: boolean
+  createdAt: string
+}
+
 export interface Report {
   id: string
+  protocolNumber?: number
+  protocol?: string
   title: string
   description: string
   category: Category
@@ -114,6 +126,7 @@ export interface Report {
   advocacy?: ReportAdvocacy | null
   // Só no detalhe: ciclo de vida
   advocacies?: ReportAdvocacyCard[]
+  invitations?: ReportInvitationCard[]
   firstResponseAt?: string | null
   resolvedAt?: string | null
   archivedAt?: string | null

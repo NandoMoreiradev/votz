@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { Throttle } from '@nestjs/throttler'
 import { ReportsService } from './reports.service'
 import { CreateReportDto } from './dto/create-report.dto'
+import { InviteOrgsDto } from './dto/invite-orgs.dto'
 import { UpdateStatusDto } from './dto/update-status.dto'
 import { UpdateRecipientDto } from './dto/update-recipient.dto'
 import { DisputeDto } from './dto/dispute.dto'
@@ -83,6 +84,19 @@ export class ReportsController {
     @CurrentUser() user: { id: string },
   ) {
     return this.reportsService.updateRecipient(id, dto, user.id)
+  }
+
+  @Post(':id/invitations')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Convocar múltiplos políticos ou entidades para acompanhar/se posicionar no relato' })
+  inviteOrgs(
+    @Param('id') id: string,
+    @Body() dto: InviteOrgsDto,
+    @CurrentUser() user: { id: string; type: string },
+  ) {
+    return this.reportsService.inviteOrgs(id, dto, user)
   }
 
   @Patch(':id/status')

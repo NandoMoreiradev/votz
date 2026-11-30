@@ -27,6 +27,8 @@ export interface SlaMemberItem {
 
 export interface SlaQueueItem {
   id: string
+  protocolNumber?: number
+  protocol?: string
   title: string
   category: Category
   status: string

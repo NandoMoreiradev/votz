@@ -71,8 +71,17 @@ export interface Page<T> {
   suggestionsAfter?: number
   meta: { page: number; limit: number; total: number; totalPages: number }
 }
+export interface ReportInvitationCard {
+  orgType: 'POLITICIAN' | 'ENTITY'
+  orgId: string
+  name: string
+  avatarUrl: string | null
+  subtitle: string | null
+  advocated: boolean
+  createdAt: string
+}
 export interface Report {
-  id: string; title: string; description: string; category: Category; status: ReportStatus
+  id: string; protocolNumber?: number; protocol?: string; title: string; description: string; category: Category; status: ReportStatus
   neighborhood?: string | null; city: string | null; state: string | null; anonymous: boolean; media: string[]
   recipientType?: RecipientType | string | null; recipientId?: string | null
   /** Só no detalhe: tamanho e moldura das fotos e vídeos (relato aparece inteiro, sem recorte). */
@@ -83,6 +92,7 @@ export interface Report {
   timeline?: TimelineEvent[]
   // Só no detalhe: ciclo de vida
   advocacies?: ReportAdvocacyCard[]
+  invitations?: ReportInvitationCard[]
   resolvedAt?: string | null
   archivedAt?: string | null
   archiveReason?: string | null

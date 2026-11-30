@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { useQuery } from '@tanstack/react-query'
-import { Category, EntityType } from '@votz/shared-types'
+import { Category, EntityType, REPORT_MAX_INVITATIONS } from '@votz/shared-types'
 import { Navbar } from '../components/layout/Navbar'
 import { Button } from '../components/ui/Button'
 import { CATEGORY_CONFIG } from '../components/ui/Badge'
@@ -839,8 +839,26 @@ export function CreateReport() {
   const [selectedEntity, setSelectedEntity] = useState<EntityListItem | null>(initEntity)
   const [selectedPolitician, setSelectedPolitician] = useState<Politician | null>(initPolitician)
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(initCompany)
+  const [invitedOrgs, setInvitedOrgs] = useState<
+    Array<{ orgType: 'POLITICIAN' | 'ENTITY'; orgId: string; name: string; subtitle?: string }>
+  >([])
+  const [inviteTab, setInviteTab] = useState<'politician' | 'entity'>('politician')
+  const [inviteKey, setInviteKey] = useState(0)
   const [locationError, setLocationError] = useState<string | null>(null)
   const [mediaUrls, setMediaUrls] = useState<string[]>([])
+
+  function addInvitedOrg(org: { orgType: 'POLITICIAN' | 'ENTITY'; orgId: string; name: string; subtitle?: string }) {
+    setInvitedOrgs((prev) => {
+      if (prev.length >= REPORT_MAX_INVITATIONS) return prev
+      if (prev.some((i) => i.orgType === org.orgType && i.orgId === org.orgId)) return prev
+      return [...prev, org]
+    })
+    setInviteKey((k) => k + 1)
+  }
+
+  function removeInvitedOrg(orgType: 'POLITICIAN' | 'ENTITY', orgId: string) {
+    setInvitedOrgs((prev) => prev.filter((i) => !(i.orgType === orgType && i.orgId === orgId)))
+  }
 
   // ── Location state ─────────────────────────────────────────────────────────
   const [locationMode, setLocationMode] = useState<'cep' | 'manual'>('cep')
@@ -998,7 +1016,15 @@ export function CreateReport() {
     })()
 
     createReport(
-      { ...data, ...recipient, ...location, media: mediaUrls } as any,
+      {
+        ...data,
+        ...recipient,
+        ...location,
+        media: mediaUrls,
+        ...(invitedOrgs.length > 0
+          ? { invitedOrgs: invitedOrgs.map(({ orgType, orgId }) => ({ orgType, orgId })) }
+          : {}),
+      } as any,
       { onSuccess: (report: any) => navigate(`/relatos/${report.id}`) },
     )
   }
@@ -1137,6 +1163,102 @@ export function CreateReport() {
                   ? <PoliticianSearch onSelect={setSelectedPolitician} initialValue={initPolitician} />
                   : <CompanySearch onSelect={setSelectedCompany} initialValue={initCompany} />
               }
+            </Field>
+
+            <Field>
+              <Label>
+                Convocar outros políticos ou entidades{' '}
+                <span style={{ fontWeight: 400, color: '#6B7280' }}>
+                  (opcional · até {REPORT_MAX_INVITATIONS})
+                </span>
+              </Label>
+              <Hint>
+                Ideal para pautas coletivas ou nacionais (ex.: convocar vários senadores, deputados ou órgãos). Eles serão notificados e poderão avocar o relato mesmo fora do seu município.
+              </Hint>
+              <RecipientTabs>
+                <RecipientTab
+                  type="button"
+                  $active={inviteTab === 'politician'}
+                  onClick={() => setInviteTab('politician')}
+                >
+                  + Político
+                </RecipientTab>
+                <RecipientTab
+                  type="button"
+                  $active={inviteTab === 'entity'}
+                  onClick={() => setInviteTab('entity')}
+                >
+                  + Entidade pública
+                </RecipientTab>
+              </RecipientTabs>
+
+              {invitedOrgs.length < REPORT_MAX_INVITATIONS && (
+                inviteTab === 'politician' ? (
+                  <PoliticianSearch
+                    key={`inv-pol-${inviteKey}`}
+                    onSelect={(pol) => {
+                      if (!pol) return
+                      addInvitedOrg({
+                        orgType: 'POLITICIAN',
+                        orgId: pol.id,
+                        name: pol.name,
+                        subtitle: [pol.office, pol.state].filter(Boolean).join(' · ') || undefined,
+                      })
+                    }}
+                  />
+                ) : (
+                  <EntitySearch
+                    key={`inv-ent-${inviteKey}`}
+                    onSelect={(ent) => {
+                      if (!ent) return
+                      addInvitedOrg({
+                        orgType: 'ENTITY',
+                        orgId: ent.id,
+                        name: ent.legalName,
+                        subtitle: [ent.city, ent.state].filter(Boolean).join('/') || undefined,
+                      })
+                    }}
+                  />
+                )
+              )}
+
+              {invitedOrgs.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                  {invitedOrgs.map((org) => (
+                    <span
+                      key={`${org.orgType}:${org.orgId}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(26,26,46,0.2)',
+                        fontSize: 13,
+                        fontWeight: 500,
+                      }}
+                    >
+                      {org.name}
+                      {org.subtitle ? ` (${org.subtitle})` : ''}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${org.name}`}
+                        onClick={() => removeInvitedOrg(org.orgType, org.orgId)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          fontWeight: 700,
+                          padding: 0,
+                          lineHeight: 1,
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </Field>
 
             <Field>

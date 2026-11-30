@@ -133,10 +133,18 @@ export class ReportLifecycleService {
       if (!entity) throw new ForbiddenException('Entidade não encontrada.')
       orgName = entity.legalName
     }
-    const advocacy = await this.prisma.reportAdvocacy.findUnique({
-      where: { reportId_orgType_orgId: { reportId: report.id, orgType, orgId: acting.orgId } },
-      select: { closedAt: true },
-    })
+    const [advocacy, invitation] = await Promise.all([
+      this.prisma.reportAdvocacy.findUnique({
+        where: { reportId_orgType_orgId: { reportId: report.id, orgType, orgId: acting.orgId } },
+        select: { closedAt: true },
+      }),
+      this.prisma.reportInvitation?.findUnique
+        ? this.prisma.reportInvitation.findUnique({
+            where: { reportId_orgType_orgId: { reportId: report.id, orgType, orgId: acting.orgId } },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ])
     return {
       kind: 'ORG',
       userId: user.id,
@@ -144,6 +152,7 @@ export class ReportLifecycleService {
       orgId: acting.orgId,
       orgName,
       isRecipient: report.recipientType === orgType && report.recipientId === acting.orgId,
+      isInvited: !!invitation,
       hasActiveAdvocacy: !!advocacy && advocacy.closedAt === null,
     }
   }
@@ -397,7 +406,7 @@ export class ReportLifecycleService {
     const canAdvocate = [...ACTIVE_REPORT_STATUSES, ReportStatus.DISPUTED].includes(report.status as ReportStatus)
     if (!canAdvocate) throw new BadRequestException('Só dá para avocar relato que ainda não foi encerrado.')
     if (actor.hasActiveAdvocacy) throw new ConflictException('Você já avocou este relato.')
-    if (!actor.isRecipient) await this.assertTerritory(actor, report)
+    if (!actor.isRecipient && !actor.isInvited) await this.assertTerritory(actor, report)
 
     const message = dto.postContent ? this.cleanText(dto.postContent, 'mensagem') : ''
     const now = new Date()

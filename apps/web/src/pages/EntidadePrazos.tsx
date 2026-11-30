@@ -694,6 +694,11 @@ export function EntidadePrazos() {
                         <QueueRow key={item.id}>
                           <div style={{ flex: '1 1 320px' }}>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+                              {item.protocol && (
+                                <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 700, color: '#1A1A2E' }}>
+                                  #{item.protocol}
+                                </span>
+                              )}
                               <SlaPill $state={item.slaState}>{formatSlaLabel(item)}</SlaPill>
                               <span style={{ fontSize: 12, color: '#64748B' }}>
                                 {CATEGORY_CONFIG[item.category]?.label ?? item.category}

@@ -10,6 +10,7 @@ export interface AppNotification {
     | 'STATUS_CHANGED'
     | 'REPORT_UPDATE'
     | 'NEW_REPORT_RECEIVED'
+    | 'REPORT_INVITED'
     | 'REPORT_REASSIGNED'
     | 'REPORT_DISPUTED'
     | 'REPORT_ADVOCATED'

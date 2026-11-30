@@ -28,8 +28,8 @@ export class MandateInboxQueryDto {
   q?: string
 
   @IsOptional()
-  @IsIn(['pressure', 'oldest', 'recent'])
-  sortBy?: 'pressure' | 'oldest' | 'recent'
+  @IsIn(['pressure', 'oldest', 'recent', 'promised_asc'])
+  sortBy?: 'pressure' | 'oldest' | 'recent' | 'promised_asc'
 
   @IsOptional()
   @Type(() => Number)
@@ -43,6 +43,26 @@ export class MandateInboxQueryDto {
   @Min(1)
   @Max(50)
   limit?: number
+
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  onlyAdvocated?: boolean
+
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  onlyInvited?: boolean
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  tag?: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  assignee?: string
 
   // Filtros avançados (Plano MANDATO / GESTAO+)
   @IsOptional()
@@ -65,11 +85,6 @@ export class MandateInboxQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   onlyUnanswered?: boolean
-
-  @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
-  onlyAdvocated?: boolean
 }
 
 export class QuickRespondDto {
@@ -91,6 +106,14 @@ export class QuickRespondDto {
   @IsOptional()
   @IsBoolean()
   advocate?: boolean
+
+  /** Prazo prometido em dias (opcional, usado quando `advocate: true`). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  promisedInDays?: number
 
   @IsOptional()
   @IsArray()
@@ -197,6 +220,17 @@ export class UpdateOnboardingDto {
   @IsOptional()
   @IsBoolean()
   confirmTerritory?: boolean
+}
+
+export class AssignMandateReportDto {
+  @IsOptional()
+  @IsUUID()
+  assigneeUserId?: string | null
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string
 }
 
 export class UnsubscribeDigestDto {

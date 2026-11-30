@@ -25,6 +25,7 @@ import {
   AlertFrequency,
   AlertRuleType,
   MandateInboxItem,
+  MandateMemberItem,
   MandateSortBy,
   WebhookEventType,
   useAccountabilityReports,
@@ -32,6 +33,7 @@ import {
   useAddOrgTag,
   useAlertHistory,
   useAlertRules,
+  useAssignMandateReport,
   useCreateAccountabilityReport,
   useCreateAlertRule,
   useCreateReplyTemplate,
@@ -43,7 +45,9 @@ import {
   useDigestSettings,
   useGenerateShareCard,
   useMandateInbox,
+  useMandateMembers,
   useMandateOnboarding,
+  useMandateOrgTags,
   useQuickRespond,
   useReplyTemplates,
   useShareCards,
@@ -289,16 +293,19 @@ function ReportInboxCard({
   item,
   canUseTemplates,
   templates,
+  members,
 }: {
   item: MandateInboxItem
   canUseTemplates: boolean
   templates: Array<{ id: string; title: string; body: string }>
+  members: MandateMemberItem[]
 }) {
   const [expanded, setExpanded] = useState(false)
   const [message, setMessage] = useState('')
   const [templateId, setTemplateId] = useState('')
   const [newStatus, setNewStatus] = useState<ReportStatus | ''>('')
   const [advocate, setAdvocate] = useState(false)
+  const [promisedInDays, setPromisedInDays] = useState('')
   const [noEvidence, setNoEvidence] = useState(false)
   const [archiveReason, setArchiveReason] = useState('')
   const [tagInput, setTagInput] = useState('')
@@ -309,16 +316,27 @@ function ReportInboxCard({
   const addTagMut = useAddOrgTag()
   const delTagMut = useDeleteOrgTag()
   const addNoteMut = useAddOrgNote()
+  const assignMut = useAssignMandateReport()
+
+  const promisedDate = item.promisedFor ? new Date(item.promisedFor) : null
+  const isPromisedOverdue =
+    Boolean(promisedDate) &&
+    promisedDate!.getTime() < Date.now() &&
+    item.status !== ReportStatus.RESOLVED &&
+    item.status !== ReportStatus.ARCHIVED
 
   const handleSubmitResponse = async () => {
     setErrMsg('')
     try {
+      const parsedDays = promisedInDays.trim() ? Number(promisedInDays) : undefined
       await respondMut.mutateAsync({
         reportId: item.id,
         message: templateId ? undefined : message || undefined,
         templateId: templateId || undefined,
         newStatus: newStatus || undefined,
         advocate: advocate && !item.advocatedByMe ? true : undefined,
+        promisedInDays:
+          advocate && !item.advocatedByMe && parsedDays && parsedDays >= 1 ? parsedDays : undefined,
         noEvidence: newStatus === ReportStatus.RESOLVED ? noEvidence : undefined,
         archiveReason: newStatus === ReportStatus.ARCHIVED ? archiveReason : undefined,
       })
@@ -326,6 +344,7 @@ function ReportInboxCard({
       setTemplateId('')
       setNewStatus('')
       setAdvocate(false)
+      setPromisedInDays('')
       setNoEvidence(false)
       setArchiveReason('')
       setExpanded(false)
@@ -339,21 +358,62 @@ function ReportInboxCard({
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
           <Row style={{ gap: 8, marginBottom: 6 }}>
-            <TagBadge>#{item.protocol}</TagBadge>
+            <TagBadge style={{ fontFamily: 'monospace', fontWeight: 700 }}>#{item.protocol}</TagBadge>
             <TagBadge>{CATEGORY_CONFIG[item.category]?.label ?? item.category}</TagBadge>
             <TagBadge>{getReportStatusLabel(item.status)}</TagBadge>
             <TagBadge>Pressão {Math.round(item.pressureScore)}</TagBadge>
             {item.advocatedByMe && <TagBadge>Avocado pelo gabinete</TagBadge>}
+            {item.invitedToMe && !item.advocatedByMe && <TagBadge>Convocado</TagBadge>}
+            {promisedDate && (
+              <TagBadge
+                style={
+                  isPromisedOverdue
+                    ? { borderColor: '#E63946', color: '#E63946', fontWeight: 700 }
+                    : undefined
+                }
+              >
+                {isPromisedOverdue ? 'Prazo vencido: ' : 'Prazo: '}
+                {promisedDate.toLocaleDateString('pt-BR')}
+              </TagBadge>
+            )}
           </Row>
           <h3 style={{ fontSize: 16, marginBottom: 4 }}>{item.title}</h3>
           <MutedNote>
             {item.neighborhood ? `${item.neighborhood} · ` : ''}
-            {item.city}/{item.state} · {item.supportCount} apoios ·{' '}
-            {new Date(item.createdAt).toLocaleDateString('pt-BR')}
+            {item.city && item.state ? `${item.city}/${item.state} · ` : item.state ? `${item.state} · ` : ''}
+            {item.supportCount} apoios · {new Date(item.createdAt).toLocaleDateString('pt-BR')}
           </MutedNote>
         </div>
 
         <Row>
+          {members.length > 0 && (
+            <Select
+              aria-label={`Responsável por ${item.title}`}
+              value={item.assignment?.assignee?.id ?? ''}
+              disabled={assignMut.isPending}
+              onChange={(e) => {
+                setErrMsg('')
+                assignMut
+                  .mutateAsync({
+                    reportId: item.id,
+                    assigneeUserId: e.target.value || null,
+                  })
+                  .catch((err: unknown) => {
+                    setErrMsg(
+                      (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+                        'Sem permissão para atribuir responsável.',
+                    )
+                  })
+              }}
+            >
+              <option value="">Sem responsável</option>
+              {members.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name ?? 'Membro'} ({m.roleName})
+                </option>
+              ))}
+            </Select>
+          )}
           <Link to={`/relatos/${item.id}`} style={{ fontSize: 13 }}>
             Ver relato público
           </Link>
@@ -443,10 +503,23 @@ function ReportInboxCard({
           )}
 
           {!item.advocatedByMe && (
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 8, cursor: 'pointer' }}>
-              <input type="checkbox" checked={advocate} onChange={(e) => setAdvocate(e.target.checked)} />
-              Avocar este relato (compromisso público de acompanhar até a solução)
-            </label>
+            <Row style={{ marginBottom: 8 }}>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={advocate} onChange={(e) => setAdvocate(e.target.checked)} />
+                Avocar este relato (compromisso público de acompanhar até a solução)
+              </label>
+              {advocate && (
+                <Input
+                  type="number"
+                  min={1}
+                  max={365}
+                  placeholder="Prazo prometido (dias, opcional)"
+                  value={promisedInDays}
+                  onChange={(e) => setPromisedInDays(e.target.value)}
+                  style={{ width: 220 }}
+                />
+              )}
+            </Row>
           )}
 
           {newStatus === ReportStatus.RESOLVED && (
@@ -542,19 +615,25 @@ export function MandatoPortal() {
   const { pathname } = useLocation()
   const { activeContext } = useAuthStore()
 
-  const activeTab = pathname.startsWith('/mandato/alertas')
-    ? 'alertas'
-    : pathname.startsWith('/mandato/modelos')
-      ? 'modelos'
-      : pathname.startsWith('/mandato/prestacao')
-        ? 'prestacao'
-        : pathname.startsWith('/mandato/cartoes')
-          ? 'cartoes'
-          : pathname.startsWith('/mandato/webhooks')
-            ? 'webhooks'
-            : pathname.startsWith('/mandato/resumo')
-              ? 'resumo'
-              : 'caixa'
+  const activeTab = pathname.startsWith('/mandato/avocados')
+    ? 'avocados'
+    : pathname.startsWith('/mandato/convocados')
+      ? 'convocados'
+      : pathname.startsWith('/mandato/alertas')
+        ? 'alertas'
+        : pathname.startsWith('/mandato/modelos')
+          ? 'modelos'
+          : pathname.startsWith('/mandato/prestacao')
+            ? 'prestacao'
+            : pathname.startsWith('/mandato/cartoes')
+              ? 'cartoes'
+              : pathname.startsWith('/mandato/webhooks')
+                ? 'webhooks'
+                : pathname.startsWith('/mandato/resumo')
+                  ? 'resumo'
+                  : 'caixa'
+
+  const isQueueTab = activeTab === 'caixa' || activeTab === 'avocados' || activeTab === 'convocados'
 
   // Inbox filters state
   const [statusFilter, setStatusFilter] = useState<ReportStatus | ''>('')
@@ -564,26 +643,38 @@ export function MandatoPortal() {
   const [stalledFilter, setStalledFilter] = useState<number | ''>('')
   const [onlyUnanswered, setOnlyUnanswered] = useState(false)
   const [onlyAdvocated, setOnlyAdvocated] = useState(false)
+  const [tagFilter, setTagFilter] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('ALL')
   const [goalDraft, setGoalDraft] = useState('')
+
+  const effectiveOnlyAdvocated = activeTab === 'avocados' ? true : onlyAdvocated
+  const effectiveOnlyInvited = activeTab === 'convocados' ? true : undefined
+  const effectiveSortBy =
+    activeTab === 'avocados' && sortBy === 'pressure' ? sortBy : sortBy
 
   const inboxQuery = useMandateInbox(
     {
       status: statusFilter || undefined,
       q: qFilter || undefined,
-      sortBy,
+      sortBy: effectiveSortBy,
       category: catFilter || undefined,
       stalledDays: stalledFilter || undefined,
       onlyUnanswered: onlyUnanswered || undefined,
-      onlyAdvocated: onlyAdvocated || undefined,
+      onlyAdvocated: effectiveOnlyAdvocated || undefined,
+      onlyInvited: effectiveOnlyInvited,
+      tag: tagFilter || undefined,
+      assignee: assigneeFilter !== 'ALL' ? assigneeFilter : undefined,
     },
-    activeTab === 'caixa',
+    isQueueTab,
   )
+  const orgTagsQuery = useMandateOrgTags(isQueueTab)
+  const membersQuery = useMandateMembers(isQueueTab)
   const onboardingQuery = useMandateOnboarding(activeTab === 'caixa')
   const updateOnboardingMut = useUpdateOnboarding()
   const updateGoalMut = useUpdateMandateGoal()
 
   const templatesQuery = useReplyTemplates(
-    activeTab === 'modelos' || activeTab === 'caixa',
+    activeTab === 'modelos' || isQueueTab,
   )
   const alertsQuery = useAlertRules(activeTab === 'alertas')
   const alertHistoryQuery = useAlertHistory(activeTab === 'alertas')
@@ -672,6 +763,18 @@ export function MandatoPortal() {
           <TabLink to="/mandato" $active={activeTab === 'caixa'}>
             Caixa do mandato
           </TabLink>
+          <TabLink to="/mandato/avocados" $active={activeTab === 'avocados'}>
+            Meus avocados
+            {inboxQuery.data && inboxQuery.data.kpis.advocatedInProgressCount > 0
+              ? ` (${inboxQuery.data.kpis.advocatedInProgressCount})`
+              : ''}
+          </TabLink>
+          <TabLink to="/mandato/convocados" $active={activeTab === 'convocados'}>
+            Convocados
+            {inboxQuery.data && inboxQuery.data.kpis.invitedPendingCount > 0
+              ? ` (${inboxQuery.data.kpis.invitedPendingCount})`
+              : ''}
+          </TabLink>
           <TabLink to="/mandato/alertas" $active={activeTab === 'alertas'}>
             Alertas
           </TabLink>
@@ -692,9 +795,10 @@ export function MandatoPortal() {
           </TabLink>
         </NavTabs>
 
-        {activeTab === 'caixa' && (
+        {isQueueTab && (
           <>
-            {onboardingQuery.data &&
+            {activeTab === 'caixa' &&
+              onboardingQuery.data &&
               !onboardingQuery.data.dismissed &&
               onboardingQuery.data.completedCount < onboardingQuery.data.totalCount && (
                 <Card>
@@ -745,7 +849,7 @@ export function MandatoPortal() {
             ) : (
               inboxQuery.data && (
                 <>
-                  <KpiGrid>
+                  <KpiGrid style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
                     <KpiBox>
                       <KpiLabel>RELATOS SEM RESPOSTA NO TERRITÓRIO</KpiLabel>
                       <KpiValue>{inboxQuery.data.kpis.unansweredCount}</KpiValue>
@@ -753,6 +857,15 @@ export function MandatoPortal() {
                     <KpiBox>
                       <KpiLabel>AVOCADOS EM ANDAMENTO</KpiLabel>
                       <KpiValue>{inboxQuery.data.kpis.advocatedInProgressCount}</KpiValue>
+                      {inboxQuery.data.kpis.advocatedOverdueCount > 0 && (
+                        <MutedNote style={{ color: '#E63946', fontWeight: 600, marginTop: 4 }}>
+                          {inboxQuery.data.kpis.advocatedOverdueCount} com prazo prometido vencido
+                        </MutedNote>
+                      )}
+                    </KpiBox>
+                    <KpiBox>
+                      <KpiLabel>CONVOCADOS AGUARDANDO POSIÇÃO</KpiLabel>
+                      <KpiValue>{inboxQuery.data.kpis.invitedPendingCount}</KpiValue>
                     </KpiBox>
                     <KpiBox>
                       <KpiLabel>RESOLVIDOS NESTE MÊS</KpiLabel>
@@ -790,9 +903,10 @@ export function MandatoPortal() {
                   <Card>
                     <Row style={{ marginBottom: 12 }}>
                       <Input
-                        placeholder="Buscar por título ou bairro..."
+                        placeholder="Buscar por protocolo (#VTZ-...), título ou bairro..."
                         value={qFilter}
                         onChange={(e) => setQFilter(e.target.value)}
+                        style={{ minWidth: 260 }}
                       />
                       <Select
                         value={statusFilter}
@@ -802,6 +916,7 @@ export function MandatoPortal() {
                         <option value={ReportStatus.OPEN}>Aberto</option>
                         <option value={ReportStatus.UNDER_REVIEW}>Em análise</option>
                         <option value={ReportStatus.IN_PROGRESS}>Em andamento</option>
+                        <option value={ReportStatus.DISPUTED}>Contestado</option>
                         <option value={ReportStatus.RESOLVED}>Resolvido</option>
                       </Select>
                       <Select
@@ -809,9 +924,48 @@ export function MandatoPortal() {
                         onChange={(e) => setSortBy(e.target.value as MandateSortBy)}
                       >
                         <option value="pressure">Maior pressão</option>
+                        <option value="promised_asc">Prazo prometido (mais urgente)</option>
                         <option value="oldest">Mais antigos</option>
                         <option value="recent">Mais recentes</option>
                       </Select>
+                      {(orgTagsQuery.data?.items?.length ?? 0) > 0 && (
+                        <Select
+                          aria-label="Filtrar por tag interna"
+                          value={tagFilter}
+                          onChange={(e) => setTagFilter(e.target.value)}
+                        >
+                          <option value="">Todas as tags internas</option>
+                          {(orgTagsQuery.data?.items ?? []).map((t) => (
+                            <option key={t.label} value={t.label}>
+                              Tag: {t.label}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                      <Select
+                        aria-label="Filtrar por responsável"
+                        value={assigneeFilter}
+                        onChange={(e) => setAssigneeFilter(e.target.value)}
+                      >
+                        <option value="ALL">Todos os responsáveis</option>
+                        <option value="MINE">Atribuídos a mim</option>
+                        <option value="UNASSIGNED">Sem responsável</option>
+                        {(membersQuery.data ?? []).map((m) => (
+                          <option key={m.userId} value={m.userId}>
+                            {m.name ?? 'Membro'} ({m.roleName})
+                          </option>
+                        ))}
+                      </Select>
+                      {activeTab === 'caixa' && (
+                        <label style={{ fontSize: 13, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={onlyAdvocated}
+                            onChange={(e) => setOnlyAdvocated(e.target.checked)}
+                          />{' '}
+                          Só avocados por mim
+                        </label>
+                      )}
                     </Row>
 
                     {inboxQuery.data.capabilities.advancedFilters ? (
@@ -845,14 +999,6 @@ export function MandatoPortal() {
                           />{' '}
                           Só sem resposta
                         </label>
-                        <label style={{ fontSize: 13 }}>
-                          <input
-                            type="checkbox"
-                            checked={onlyAdvocated}
-                            onChange={(e) => setOnlyAdvocated(e.target.checked)}
-                          />{' '}
-                          Só avocados por mim
-                        </label>
                       </Row>
                     ) : (
                       <MutedNote>
@@ -863,7 +1009,13 @@ export function MandatoPortal() {
                   </Card>
 
                   {inboxQuery.data.items.length === 0 ? (
-                    <Card>Nenhum relato encontrado neste recorte territorial.</Card>
+                    <Card>
+                      {activeTab === 'avocados'
+                        ? 'Você ainda não tem relatos avocados com esses filtros.'
+                        : activeTab === 'convocados'
+                          ? 'Nenhum relato onde seu gabinete/entidade foi convocado com esses filtros.'
+                          : 'Nenhum relato encontrado neste recorte territorial.'}
+                    </Card>
                   ) : (
                     <ItemsGrid>
                       {inboxQuery.data.items.map((item) => (
@@ -872,6 +1024,7 @@ export function MandatoPortal() {
                           item={item}
                           canUseTemplates={inboxQuery.data.capabilities.replyTemplates}
                           templates={templatesQuery.data?.items ?? []}
+                          members={membersQuery.data ?? []}
                         />
                       ))}
                     </ItemsGrid>

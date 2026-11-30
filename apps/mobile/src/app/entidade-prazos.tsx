@@ -58,10 +58,17 @@ function QueueCard({ item }: { item: SlaQueueItem }) {
   return (
     <Card>
       <Pressable onPress={() => router.push({ pathname: '/report/[id]', params: { id: item.id } })} style={{ gap: 6 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontFamily: theme.fonts.medium, fontSize: 11, color: badgeColor, textTransform: 'uppercase' }}>
-            {badgeText}
-          </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {!!item.protocol && (
+              <Text style={{ fontFamily: theme.fonts.medium, fontSize: 11, color: colors.primary }}>
+                #{item.protocol}
+              </Text>
+            )}
+            <Text style={{ fontFamily: theme.fonts.medium, fontSize: 11, color: badgeColor, textTransform: 'uppercase' }}>
+              {badgeText}
+            </Text>
+          </View>
           <Text style={{ fontFamily: theme.fonts.body, fontSize: 11, color: colors.muted }}>
             Pressão {Math.round(item.pressureScore)}
           </Text>

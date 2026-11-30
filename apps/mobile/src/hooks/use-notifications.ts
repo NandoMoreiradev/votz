@@ -52,6 +52,8 @@ export function notificationSummary(n: MobileNotification): {
       return { label: `Alguém respondeu ao seu comentário em ${reportTitle}.`, route: reportRoute }
     case 'NEW_REPORT_RECEIVED':
       return { label: `Novo relato direcionado à sua equipe: ${reportTitle}.`, route: reportRoute }
+    case 'REPORT_INVITED':
+      return { label: `Sua equipe foi convocada para acompanhar a pauta ${reportTitle}.`, route: reportRoute }
     case 'REPORT_REASSIGNED':
       return { label: `O relato ${reportTitle} foi reatribuído à sua equipe.`, route: reportRoute }
     case 'REPORT_DISPUTED':

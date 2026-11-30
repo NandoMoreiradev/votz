@@ -279,6 +279,10 @@ describe('MandateModule (Inbox, Templates, Notes/Tags, Weekly Digest & Onboardin
     expect((inboxBasic.items[0] as any).authorId).toBeUndefined()
     expect(inboxBasic.kpis.monthlyGoal).toBe(15)
 
+    // onlyAdvocated e onlyInvited são liberados no BASICO (gestão básica de compromissos e convocações)
+    await expect(service.getInbox(user, { onlyAdvocated: true })).resolves.toBeDefined()
+    await expect(service.getInbox(user, { onlyInvited: true })).resolves.toBeDefined()
+
     // No MANDATO_PRO permite responder com modelo + avocar + mudar status (a regra mora no ciclo de vida)
     plan = 'MANDATO_PRO'
     const reportId = 'rep-11111111-1111-4111-8111-111111111111'

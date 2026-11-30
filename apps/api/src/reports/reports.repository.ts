@@ -11,6 +11,7 @@ import {
   computeSla,
   encodeGeohash7,
   normalizeLocationKey,
+  parseProtocolNumberQuery,
 } from '@votz/shared-types'
 import { FollowerActorType, SlaState } from '@prisma/client'
 
@@ -50,6 +51,7 @@ const ADVOCACY_SELECT = {
 
 const PUBLIC_REPORT_SELECT = {
   id: true,
+  protocolNumber: true,
   title: true,
   description: true,
   category: true,
@@ -183,6 +185,14 @@ export class ReportsRepository {
             closedReason: true,
           },
         },
+        invitations: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            orgType: true,
+            orgId: true,
+            createdAt: true,
+          },
+        },
         timeline: {
           orderBy: { createdAt: 'asc' },
           select: {
@@ -211,7 +221,8 @@ export class ReportsRepository {
     limit: number
   }) {
     const search = filters.search?.trim()
-    const where = {
+    const protocolQuery = parseProtocolNumberQuery(search)
+    const where: Prisma.ReportWhereInput = {
       moderationStatus: { not: 'HIDDEN' as const },
       ...(filters.category && { category: filters.category }),
       ...(filters.status && { status: filters.status }),
@@ -221,6 +232,7 @@ export class ReportsRepository {
         OR: [
           { title: { contains: search, mode: 'insensitive' as const } },
           { description: { contains: search, mode: 'insensitive' as const } },
+          ...(protocolQuery ? [{ protocolNumber: protocolQuery }] : []),
         ],
       }),
     }

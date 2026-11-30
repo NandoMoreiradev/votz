@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ArrowUp from 'lucide-react-native/icons/arrow-up'
 import Flame from 'lucide-react-native/icons/flame'
 import Users from 'lucide-react-native/icons/users'
@@ -53,7 +53,8 @@ import {
   useUpdateReportStatus,
   useVoteReport,
 } from '../hooks/use-org-context'
-import { api, errorMessage } from '../lib/api'
+import { api, errorMessage, json } from '../lib/api'
+import { useRecipientSearch } from '../hooks/use-report-compose'
 import { formatCount } from '../lib/format'
 import { uploadReportMedia } from '../lib/report-upload'
 import { useSession } from '../lib/session'
@@ -281,6 +282,147 @@ export function ReportTimeline({ timeline }: { timeline?: TimelineEvent[] }) {
           {openedImage && <Image source={openedImage} style={{ flex: 1 }} contentFit="contain" />}
         </SafeAreaView>
       </Modal>
+    </View>
+  )
+}
+
+function InvitedOrgsSection({
+  report,
+  canInvite,
+}: {
+  report: Report
+  canInvite: boolean
+}) {
+  const { colors, theme } = useAppTheme()
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'POLITICIAN' | 'ENTITY'>('POLITICIAN')
+  const [search, setSearch] = useState('')
+  const results = useRecipientSearch(tab, open ? search : '')
+
+  const inviteMut = useMutation({
+    mutationFn: (org: { orgType: 'POLITICIAN' | 'ENTITY'; orgId: string }) =>
+      api(`/reports/${report.id}/invitations`, json({ invitedOrgs: [org] })),
+    onSuccess: () => {
+      setSearch('')
+      void qc.invalidateQueries({ queryKey: ['report', report.id] })
+      void qc.invalidateQueries({ queryKey: ['item', 'reports', report.id] })
+    },
+  })
+
+  const invitations = report.invitations ?? []
+  if (invitations.length === 0 && !canInvite) return null
+
+  return (
+    <View
+      style={{
+        padding: 16,
+        gap: 10,
+        backgroundColor: colors.surface,
+        borderTopWidth: 0.5,
+        borderBottomWidth: 0.5,
+        borderColor: colors.border,
+      }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text style={{ fontFamily: theme.fonts.heading, fontSize: 13, color: colors.muted, textTransform: 'uppercase' }}>
+          Convocados ({invitations.length})
+        </Text>
+        {canInvite && (
+          <Pressable onPress={() => setOpen((v) => !v)}>
+            <Text style={{ fontFamily: theme.fonts.medium, fontSize: 12, color: colors.action }}>
+              {open ? 'Fechar' : '+ Convocar'}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      {invitations.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {invitations.map((inv) => (
+            <Pressable
+              key={`${inv.orgType}:${inv.orgId}`}
+              onPress={() => openOrgProfile(inv.orgType, inv.orgId)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 16,
+                borderWidth: 0.5,
+                borderColor: colors.border,
+                backgroundColor: colors.soft,
+              }}
+            >
+              <Text style={{ fontFamily: theme.fonts.medium, fontSize: 12, color: colors.primary }}>{inv.name}</Text>
+              <Text
+                style={{
+                  fontFamily: theme.fonts.medium,
+                  fontSize: 11,
+                  color: inv.advocated ? colors.positive : colors.muted,
+                }}
+              >
+                {inv.advocated ? '· Avocou' : '· Aguardando'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {open && (
+        <View style={{ gap: 8, paddingTop: 6, borderTopWidth: 0.5, borderTopColor: colors.border }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(['POLITICIAN', 'ENTITY'] as const).map((kind) => (
+              <Pressable
+                key={kind}
+                onPress={() => { setTab(kind); setSearch('') }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: tab === kind ? colors.action : colors.border,
+                  backgroundColor: tab === kind ? colors.tint : 'transparent',
+                }}
+              >
+                <Text style={{ fontFamily: theme.fonts.medium, fontSize: 12, color: tab === kind ? colors.action : colors.muted }}>
+                  {kind === 'POLITICIAN' ? 'Político' : 'Entidade'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder={tab === 'POLITICIAN' ? 'Buscar político…' : 'Buscar entidade…'}
+            placeholderTextColor={colors.muted}
+            style={{
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 10,
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              fontSize: 13,
+              color: colors.text,
+              backgroundColor: colors.background,
+            }}
+          />
+          <ErrorText message={inviteMut.isError ? errorMessage(inviteMut.error) : undefined} />
+          {results.isFetching && search.trim().length >= 2 && <ActivityIndicator color={colors.action} />}
+          {results.data?.map((opt) => (
+            <Pressable
+              key={opt.id}
+              disabled={inviteMut.isPending}
+              onPress={() => inviteMut.mutate({ orgType: tab, orgId: opt.id })}
+              style={{ paddingVertical: 6, gap: 2 }}
+            >
+              <Text style={{ fontFamily: theme.fonts.medium, fontSize: 13, color: colors.primary }}>+ {opt.name}</Text>
+              {!!opt.detail && <Text style={{ fontSize: 11, color: colors.muted }}>{opt.detail}</Text>}
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   )
 }
@@ -533,9 +675,26 @@ export function ReportDetailPanel({ report }: { report: Report }) {
 
         <ErrorText message={voteMut.isError ? errorMessage(voteMut.error) : undefined} />
 
+        {report.protocol && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={{ fontFamily: theme.fonts.medium, fontSize: 12, color: colors.muted }}>
+              Protocolo:
+            </Text>
+            <Text style={{ fontFamily: theme.fonts.medium, fontSize: 12, color: colors.primary }}>
+              #{report.protocol}
+            </Text>
+          </View>
+        )}
+
         <LifecycleNotice report={report} isAuthor={isAuthor} />
         <AdvocacyCommitments report={report} />
       </View>
+
+      {/* Convocados para esta pauta */}
+      <InvitedOrgsSection
+        report={report}
+        canInvite={isAuthor || user?.type === 'ADMIN' || user?.type === 'MODERATOR'}
+      />
 
       {/* Contato da Imprensa (autor opt-in ou jornalista credenciado) */}
       <PressContactCard reportId={report.id} anonymous={report.anonymous} />

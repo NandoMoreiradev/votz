@@ -210,6 +210,8 @@ function App() {
                     <Route path="/entidade/prazos" element={<EntidadePrazos />} />
                     <Route path="/entidade/consultas" element={<EntitySurveys />} />
                     <Route path="/mandato" element={<MandatoPortal />} />
+                    <Route path="/mandato/avocados" element={<MandatoPortal />} />
+                    <Route path="/mandato/convocados" element={<MandatoPortal />} />
                     <Route path="/mandato/alertas" element={<MandatoPortal />} />
                     <Route path="/mandato/modelos" element={<MandatoPortal />} />
                     <Route path="/mandato/prestacao" element={<MandatoPortal />} />

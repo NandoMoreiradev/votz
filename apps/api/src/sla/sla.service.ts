@@ -28,6 +28,7 @@ import {
   EventType as SharedEventType,
   computePercentileFromBuckets,
   computeSla,
+  formatReportProtocol,
   hasConfiguredOwnSla,
   toSaoPauloDateKey,
   RESPONSE_TIME_BUCKET_BOUNDS_HOURS,
@@ -193,6 +194,7 @@ export class SlaService {
         take: limit,
         select: {
           id: true,
+          protocolNumber: true,
           title: true,
           category: true,
           status: true,
@@ -307,6 +309,8 @@ export class SlaService {
 
       return {
         id: r.id,
+        protocolNumber: r.protocolNumber,
+        protocol: formatReportProtocol(r.protocolNumber, r.createdAt, r.id),
         title: r.title,
         category: r.category,
         status: r.status,
@@ -935,6 +939,7 @@ export class SlaService {
         },
         select: {
           id: true,
+          protocolNumber: true,
           title: true,
           category: true,
           status: true,

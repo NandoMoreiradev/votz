@@ -220,6 +220,7 @@ enum NotificationType {
   DISPUTE_PENDING_REVIEW
   DISPUTE_DECIDED
   ADVOCACY_DEADLINE_PASSED
+  REPORT_INVITED
 }
 
 // Credenciamento de imprensa: tipo do veículo e andamento do pedido.
@@ -755,6 +756,7 @@ model ReportMedia {
 
 model Report {
   id               String         @id @default(uuid())
+  protocolNumber   Int            @unique @default(autoincrement()) @map("protocol_number")
   title            String
   description      String
   category         Category
@@ -825,6 +827,7 @@ model Report {
   notifications    Notification[]
   followers        ReportFollower[]
   advocacies       ReportAdvocacy[]
+  invitations      ReportInvitation[]
   pressContactRequests PressContactRequest[]
   orgTags          OrgReportTag[]
   orgNotes         OrgReportNote[]
@@ -1305,6 +1308,23 @@ model ReportAdvocacy {
   @@index([orgType, orgId, closedAt])
   @@index([promisedFor])
   @@map("report_advocacies")
+}
+
+// Convocação / convite de múltiplos políticos ou entidades para um relato ou pauta coletiva
+// (ex.: convidar vários senadores para uma pauta nacional). Separado do destinatário principal (`recipientId`).
+model ReportInvitation {
+  id          String            @id @default(uuid())
+  reportId    String            @map("report_id")
+  report      Report            @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  orgType     FollowerActorType @map("org_type")
+  orgId       String            @map("org_id")
+  invitedById String?           @map("invited_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  @@unique([reportId, orgType, orgId])
+  @@index([orgType, orgId, createdAt])
+  @@index([reportId])
+  @@map("report_invitations")
 }
 
 // API keys — used by the public API (section 3.6 / 10)

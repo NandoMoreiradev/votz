@@ -15,7 +15,7 @@ import ChevronDown from 'lucide-react-native/icons/chevron-down'
 import { Avatar, Button, ErrorText, Field, IconButton } from '../components/ui'
 import { FormScroll, Screen, Toolbar } from '../components/screen'
 import { ChoiceSheet } from '../components/choice-sheet'
-import { LocationPanel, MediaTiles, RecipientPicker, SimilarReportsCard } from '../components/report-compose-parts'
+import { InvitedOrgsPicker, LocationPanel, MediaTiles, RecipientPicker, SimilarReportsCard, type InvitedOrgChoice } from '../components/report-compose-parts'
 import { errorMessage, UploadError } from '../lib/api'
 import { uploadReportMedia } from '../lib/report-upload'
 import { discardPostMedia, uploadPostMedia } from '../lib/post-media'
@@ -73,6 +73,7 @@ export default function ComposeScreen() {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<Category | null>(null)
   const [categorySheet, setCategorySheet] = useState(false)
+  const [invitedOrgs, setInvitedOrgs] = useState<InvitedOrgChoice[]>([])
   const [anonymous, setAnonymous] = useState(false)
   const [recipient, setRecipient] = useState<Recipient | null>(initialRecipient)
   const [location, setLocation] = useState<LocationDraft>(emptyLocation)
@@ -212,6 +213,7 @@ export default function ComposeScreen() {
       const body = {
         title: title.trim(), description: content.trim(), category, anonymous,
         ...(recipient ? { recipientType: recipient.type, recipientId: recipient.id } : {}),
+        ...(invitedOrgs.length > 0 ? { invitedOrgs: invitedOrgs.map(({ orgType, orgId }) => ({ orgType, orgId })) } : {}),
         ...buildLocationPayload(location), media: urls,
       }
       return create.mutateAsync({ kind, body })
@@ -295,6 +297,7 @@ export default function ComposeScreen() {
         </View>
         <Text style={{ color: colors.muted, fontSize: 11 }}>Título: mínimo de 10 caracteres · Descrição: mínimo de 30</Text>
         <RecipientPicker value={recipient} onChange={setRecipient} disabled={publish.isPending} />
+        <InvitedOrgsPicker value={invitedOrgs} onChange={setInvitedOrgs} disabled={publish.isPending} />
       </View>}
 
       {poll && !isReport && <View style={{ borderWidth: 0.5, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 12 }}>

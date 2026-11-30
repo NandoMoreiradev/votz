@@ -16,11 +16,21 @@ import { WebhooksService } from '../webhooks/webhooks.service'
 import { TopicsService } from '../topics/topics.service'
 import { ContentSafetyService } from '../content-safety/content-safety.service'
 import { CreateReportDto } from './dto/create-report.dto'
+import { InviteOrgsDto, InvitedOrgDto } from './dto/invite-orgs.dto'
 import { UpdateStatusDto } from './dto/update-status.dto'
 import { UpdateRecipientDto } from './dto/update-recipient.dto'
 import { DisputeDto } from './dto/dispute.dto'
 import { ResolveDisputeDto } from './dto/resolve-dispute.dto'
-import { Category, EventType, RecipientType, ReportStatus, UserType, normalizeLocationKey } from '@votz/shared-types'
+import {
+  Category,
+  EventType,
+  RecipientType,
+  ReportStatus,
+  REPORT_MAX_INVITATIONS,
+  UserType,
+  formatReportProtocol,
+  normalizeLocationKey,
+} from '@votz/shared-types'
 import { FollowerActorType, OrgPermission, OrgType, PoliticianStatus, WebhookEventType } from '@prisma/client'
 import { REPORTS_QUEUE, GenerateEmbeddingJob } from './jobs/generate-embedding.processor'
 import { ActingUser, requireActingOrg, resolveOptionalActingOrg } from '../auth/acting-org'
@@ -118,12 +128,24 @@ export class ReportsService {
       dto.anonymous ? null : user.id,
     )
 
+    const protocol = formatReportProtocol(report.protocolNumber, report.createdAt, report.id)
+
     await this.timeline.record({
       reportId: report.id,
       type: EventType.CREATED,
-      content: 'Relato registrado na plataforma Votz.',
+      content: `Relato registrado na plataforma Votz (${protocol}).`,
       authorId: dto.anonymous ? null : user.id,
     })
+
+    if (dto.invitedOrgs?.length) {
+      await this.persistInvitations(
+        report,
+        dto.invitedOrgs,
+        dto.anonymous ? null : user.id,
+        user.id,
+        false,
+      )
+    }
 
     // Fire-and-forget: detecta surto após novo relato registrado
     if (report.city) {
@@ -187,7 +209,181 @@ export class ReportsService {
       ?.enqueueReview({ targetType: 'REPORT', targetId: report.id, texts: [cleanTitle, sanitizedDescription] })
       .catch(() => null)
 
-    return report
+    return { ...report, protocol }
+  }
+
+  /**
+   * Valida e grava convocações de múltiplos políticos/entidades para um relato.
+   * Deduplica, ignora o destinatário principal se repetido, aplica o teto total e dispara notificações.
+   */
+  private async persistInvitations(
+    report: {
+      id: string
+      title: string
+      category: string
+      city: string | null
+      state: string | null
+      recipientType: string | null
+      recipientId: string | null
+      protocolNumber?: number | null
+      createdAt: Date
+    },
+    rawOrgs: InvitedOrgDto[],
+    invitedById: string | null,
+    excludeUserId: string,
+    recordTimelineEvent: boolean,
+  ) {
+    const dedup = new Map<string, InvitedOrgDto>()
+    for (const item of rawOrgs) {
+      if (report.recipientType === item.orgType && report.recipientId === item.orgId) continue
+      dedup.set(`${item.orgType}:${item.orgId}`, item)
+    }
+    const candidates = Array.from(dedup.values())
+    if (candidates.length === 0) return []
+
+    const existing = await this.prisma.reportInvitation.findMany({
+      where: { reportId: report.id },
+      select: { orgType: true, orgId: true },
+    })
+    const existingKeys = new Set(existing.map((e) => `${e.orgType}:${e.orgId}`))
+    const toAdd = candidates.filter((c) => !existingKeys.has(`${c.orgType}:${c.orgId}`))
+    if (toAdd.length === 0) return []
+
+    if (existing.length + toAdd.length > REPORT_MAX_INVITATIONS) {
+      throw new BadRequestException(`Limite de ${REPORT_MAX_INVITATIONS} políticos ou entidades convocados por relato.`)
+    }
+
+    const polIds = toAdd.filter((c) => c.orgType === 'POLITICIAN').map((c) => c.orgId)
+    const entIds = toAdd.filter((c) => c.orgType === 'ENTITY').map((c) => c.orgId)
+
+    const [politicians, entities] = await Promise.all([
+      polIds.length
+        ? this.prisma.politician.findMany({
+            where: { id: { in: polIds } },
+            select: { id: true, name: true, status: true },
+          })
+        : Promise.resolve([]),
+      entIds.length
+        ? this.prisma.entity.findMany({
+            where: { id: { in: entIds } },
+            select: { id: true, legalName: true },
+          })
+        : Promise.resolve([]),
+    ])
+
+    const polMap = new Map(politicians.map((p) => [p.id, p]))
+    const entMap = new Map(entities.map((e) => [e.id, e]))
+
+    const validRows: Array<{
+      reportId: string
+      orgType: FollowerActorType
+      orgId: string
+      invitedById: string | null
+      orgName: string
+    }> = []
+
+    for (const item of toAdd) {
+      if (item.orgType === 'POLITICIAN') {
+        const p = polMap.get(item.orgId)
+        if (!p) throw new BadRequestException('Político convocado não encontrado.')
+        if (p.status !== PoliticianStatus.ATIVO) {
+          throw new BadRequestException(`O político ${p.name} não possui mandato ativo e não pode ser convocado.`)
+        }
+        validRows.push({
+          reportId: report.id,
+          orgType: FollowerActorType.POLITICIAN,
+          orgId: item.orgId,
+          invitedById,
+          orgName: p.name,
+        })
+      } else {
+        const e = entMap.get(item.orgId)
+        if (!e) throw new BadRequestException('Entidade convocada não encontrada.')
+        validRows.push({
+          reportId: report.id,
+          orgType: FollowerActorType.ENTITY,
+          orgId: item.orgId,
+          invitedById,
+          orgName: e.legalName,
+        })
+      }
+    }
+
+    await this.prisma.reportInvitation.createMany({
+      data: validRows.map(({ orgName: _n, ...row }) => row),
+      skipDuplicates: true,
+    })
+
+    const protocol = formatReportProtocol(report.protocolNumber, report.createdAt, report.id)
+
+    if (recordTimelineEvent && validRows.length > 0) {
+      const names = validRows.map((r) => r.orgName)
+      const label = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} e mais ${names.length - 3}`
+      await this.timeline.record({
+        reportId: report.id,
+        type: EventType.UPDATE,
+        content: `Convocados para esta pauta: ${label}.`,
+        authorId: invitedById,
+        metadata: {
+          action: 'report_invited',
+          invitedCount: validRows.length,
+        },
+      })
+    }
+
+    for (const row of validRows) {
+      this.notifications
+        .notifyRecipient?.(row.orgType, row.orgId, {
+          type: 'REPORT_INVITED',
+          reportId: report.id,
+          metadata: {
+            reportTitle: report.title,
+            protocol,
+            category: report.category,
+            city: report.city,
+            state: report.state,
+          },
+          excludeUserIds: [excludeUserId],
+        })
+        ?.catch(() => null)
+    }
+
+    return validRows.map((r) => ({ orgType: r.orgType, orgId: r.orgId, name: r.orgName }))
+  }
+
+  async inviteOrgs(reportId: string, dto: InviteOrgsDto, user: { id: string; type: string }) {
+    const report = await this.prisma.report.findUnique({
+      where: { id: reportId },
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        city: true,
+        state: true,
+        authorId: true,
+        anonymous: true,
+        recipientType: true,
+        recipientId: true,
+        protocolNumber: true,
+        createdAt: true,
+        moderationStatus: true,
+      },
+    })
+    if (!report || report.moderationStatus === 'HIDDEN') {
+      throw new NotFoundException('Relato não encontrado.')
+    }
+    const isModOrAdmin = user.type === UserType.ADMIN || user.type === UserType.MODERATOR
+    if (!isModOrAdmin && report.authorId !== user.id) {
+      throw new ForbiddenException('Apenas o autor do relato pode convocar outros políticos ou entidades.')
+    }
+    const added = await this.persistInvitations(
+      report,
+      dto.invitedOrgs,
+      report.anonymous ? null : user.id,
+      user.id,
+      true,
+    )
+    return { addedCount: added.length, added }
   }
 
   async findSimilar(
@@ -251,10 +447,14 @@ export class ReportsService {
     if (!report || report.moderationStatus === 'HIDDEN') throw new NotFoundException('Relato não encontrado.')
     // Tamanho e moldura de cada foto e vídeo (o relato aparece inteiro, sem recorte: é prova).
     const mediaItems = this.reportMedia ? await this.reportMedia.itemsFor(report.media) : []
-    const { moderationStatus: _moderation, advocacies, timeline, ...rest } = report
-    const orgs = await this.loadOrgCards(report, advocacies, timeline)
+    const { moderationStatus: _moderation, advocacies, invitations, timeline, ...rest } = report
+    const orgs = await this.loadOrgCards(report, [...advocacies, ...(invitations ?? [])], timeline)
+    const activeAdvocacyKeys = new Set(
+      advocacies.filter((a) => a.closedAt === null).map((a) => `${a.orgType}:${a.orgId}`),
+    )
     return {
       ...rest,
+      protocol: formatReportProtocol(report.protocolNumber, report.createdAt, report.id),
       mediaItems,
       advocacies: advocacies.map((a) => {
         const card = orgs.get(`${a.orgType}:${a.orgId}`)
@@ -269,6 +469,18 @@ export class ReportsService {
           createdAt: a.createdAt,
           closedAt: a.closedAt,
           closedReason: a.closedReason,
+        }
+      }),
+      invitations: (invitations ?? []).map((inv) => {
+        const card = orgs.get(`${inv.orgType}:${inv.orgId}`)
+        return {
+          orgType: inv.orgType,
+          orgId: inv.orgId,
+          name: card?.name ?? (inv.orgType === 'POLITICIAN' ? 'Político' : 'Entidade'),
+          avatarUrl: card?.avatarUrl ?? null,
+          subtitle: card?.subtitle ?? null,
+          advocated: activeAdvocacyKeys.has(`${inv.orgType}:${inv.orgId}`),
+          createdAt: inv.createdAt,
         }
       }),
       timeline: await this.publicTimeline(report, timeline, orgs),
@@ -402,6 +614,7 @@ export class ReportsService {
       const card = a ? orgs.get(`${a.orgType}:${a.orgId}`) : undefined
       return {
         ...r,
+        protocol: formatReportProtocol(r.protocolNumber, r.createdAt, r.id),
         // Selo "avocado por": a instituição que avocou primeiro (formato antigo mantido: author + createdAt).
         advocacy: a
           ? {
