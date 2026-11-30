@@ -8,7 +8,7 @@ import { CepInput, ManualAddressFields, EditLink, type CepAddressResult } from '
 import { api } from '../lib/api'
 import { useAuthStore } from '../store/auth.store'
 import { useMe, useMyProfiles, useMyPrivateProfile, useMfaSetup, useMfaEnable, useMfaDisable, useMfaResetDevice, useMfaRegenerateBackupCodes } from '../hooks/useAuth'
-import { AuthenticatedUser, type UserGender } from '@votz/shared-types'
+import { ACCOUNT_PRIVACY_COPY as PRIVACY, AuthenticatedUser, type UserGender } from '@votz/shared-types'
 import { DemographicsFields } from '../components/profile/DemographicsFields'
 import { AdPreferencesSection } from '../components/profile/AdPreferencesSection'
 import { AppearanceSection } from '../components/profile/AppearanceSection'
@@ -1298,10 +1298,10 @@ function PrivacySection() {
   const exportMutation = useMutation({
     mutationFn: () => api.post('/users/me/data-export').then((r) => r.data),
     onSuccess: () => {
-      setExportStatus({ msg: 'Solicitação enviada! Você receberá um e-mail em breve com o link de download.', error: false })
+      setExportStatus({ msg: PRIVACY.exportSuccess, error: false })
     },
     onError: () => {
-      setExportStatus({ msg: 'Erro ao solicitar exportação. Tente novamente.', error: true })
+      setExportStatus({ msg: PRIVACY.exportError, error: true })
     },
   })
 
@@ -1316,8 +1316,8 @@ function PrivacySection() {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       setDeleteError(
         msg ?? (hasPassword
-          ? 'Erro ao encerrar conta. Verifique sua senha e tente novamente.'
-          : 'Erro ao encerrar conta. Verifique seu e-mail e tente novamente.'),
+          ? PRIVACY.deleteErrorPassword
+          : PRIVACY.deleteErrorEmail),
       )
     },
   })
@@ -1329,7 +1329,7 @@ function PrivacySection() {
 
   const handleDelete = useCallback(() => {
     if (!confirmation.trim()) {
-      setDeleteError(hasPassword ? 'Digite sua senha para confirmar.' : 'Digite seu e-mail para confirmar.')
+      setDeleteError(hasPassword ? PRIVACY.deleteConfirmPassword : PRIVACY.deleteEmptyEmail)
       return
     }
     setDeleteError('')
@@ -1347,50 +1347,44 @@ function PrivacySection() {
 
   return (
     <PrivacyCard>
-      <PrivacyTitle>Privacidade e dados</PrivacyTitle>
-      <PrivacyDesc>
-        Você tem o direito de acessar, portar e apagar seus dados pessoais conforme a LGPD (Lei nº 13.709/2018).
-      </PrivacyDesc>
+      <PrivacyTitle>{PRIVACY.title}</PrivacyTitle>
+      <PrivacyDesc>{PRIVACY.intro}</PrivacyDesc>
 
       <PrivacyRow>
         <PrivacyRowInfo>
-          <PrivacyRowLabel>Exportar meus dados</PrivacyRowLabel>
-          <PrivacyRowHint>
-            Receba um arquivo JSON com todos os seus dados: perfil, relatos, comentários, votos e notificações. O link chega por e-mail em até 5 minutos.
-          </PrivacyRowHint>
+          <PrivacyRowLabel>{PRIVACY.exportLabel}</PrivacyRowLabel>
+          <PrivacyRowHint>{PRIVACY.exportHint}</PrivacyRowHint>
           {exportStatus && <FeedbackMsg $error={exportStatus.error}>{exportStatus.msg}</FeedbackMsg>}
         </PrivacyRowInfo>
         <PrivacyBtn onClick={handleExport} disabled={exportLoading}>
-          {exportLoading ? 'Aguarde…' : 'Solicitar exportação'}
+          {exportLoading ? PRIVACY.exportPending : PRIVACY.exportAction}
         </PrivacyBtn>
       </PrivacyRow>
 
       <PrivacyRow>
         <PrivacyRowInfo>
-          <PrivacyRowLabel>Encerrar minha conta</PrivacyRowLabel>
-          <PrivacyRowHint>
-            Remove seus dados pessoais permanentemente. Seus relatos públicos serão anonimizados — o registro cívico é preservado, sua identidade não. Essa ação não pode ser desfeita.
-          </PrivacyRowHint>
+          <PrivacyRowLabel>{PRIVACY.deleteLabel}</PrivacyRowLabel>
+          <PrivacyRowHint>{PRIVACY.deleteHint}</PrivacyRowHint>
         </PrivacyRowInfo>
         <PrivacyBtn $danger onClick={() => setDeleteOpen(true)}>
-          Encerrar conta
+          {PRIVACY.deleteAction}
         </PrivacyBtn>
       </PrivacyRow>
 
       {deleteOpen && (
         <ModalOverlay onClick={closeDeleteModal}>
           <Modal onClick={(e) => e.stopPropagation()}>
-            <ModalTitle>Encerrar conta</ModalTitle>
+            <ModalTitle>{PRIVACY.deleteTitle}</ModalTitle>
             <ModalText>
-              Esta ação é permanente e irreversível. Seus dados pessoais serão removidos e seus relatos serão anonimizados.
+              {PRIVACY.deleteWarning}
               <br /><br />
               {hasPassword
-                ? 'Digite sua senha para confirmar.'
-                : `Sua conta usa login pelo Google. Digite seu e-mail (${me?.email ?? user?.email ?? ''}) para confirmar.`}
+                ? PRIVACY.deleteConfirmPassword
+                : PRIVACY.deleteConfirmEmail(me?.email ?? user?.email ?? '')}
             </ModalText>
             <ModalInput
               type={hasPassword ? 'password' : 'email'}
-              placeholder={hasPassword ? 'Sua senha atual' : 'Seu e-mail cadastrado'}
+              placeholder={hasPassword ? PRIVACY.deletePasswordPlaceholder : PRIVACY.deleteEmailPlaceholder}
               value={confirmation}
               onChange={(e) => setConfirmation(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleDelete()}
@@ -1399,10 +1393,10 @@ function PrivacySection() {
             {deleteError && <FeedbackMsg $error>{deleteError}</FeedbackMsg>}
             <ModalActions>
               <ModalCancelBtn onClick={closeDeleteModal}>
-                Cancelar
+                {PRIVACY.deleteCancel}
               </ModalCancelBtn>
               <ModalConfirmBtn onClick={handleDelete} disabled={deleteLoading || !confirmation.trim()}>
-                {deleteLoading ? 'Encerrando…' : 'Confirmar encerramento'}
+                {deleteLoading ? PRIVACY.deletePending : PRIVACY.deleteConfirm}
               </ModalConfirmBtn>
             </ModalActions>
           </Modal>

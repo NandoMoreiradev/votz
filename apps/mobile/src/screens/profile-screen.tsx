@@ -23,6 +23,7 @@ import LogOut from 'lucide-react-native/icons/log-out'
 import KeyRound from 'lucide-react-native/icons/key-round'
 import Bell from 'lucide-react-native/icons/bell'
 import Camera from 'lucide-react-native/icons/camera'
+import Lock from 'lucide-react-native/icons/lock'
 import { CLAIM_COPY, INVITE_COPY, PROFILE_ACTION_COPY, citizenStats, inviteMessage, inviteUrl, profileTabLabel, MANDATOMETER_COPY, ORG_PROFILE_COPY, ORG_SWITCH_COPY, OWNER_SHORTCUT_LABELS, PROFILE_IMAGE_COPY, ownerShortcuts, type OwnerShortcutId, PROPOSTA_STATUS_FILTERS, REPORT_PERIOD_FILTERS, THEME_PREFERENCE_LABELS, periodToFrom, profileView, reportFilters, type ProfileTab, type ThemePreference } from '@votz/shared-types'
 import { Avatar, Button, ErrorText, IconButton, State, TabStrip, styles } from '../components/ui'
 import { Screen, Toolbar } from '../components/screen'
@@ -175,6 +176,7 @@ export default function ProfileScreen({ kind, id, tabs = false }: { kind: Profil
     ...(surveysEnabled
       ? [{ key: 'surveys', label: 'Pesquisa Votz', icon: <ClipboardCheck size={20} color={colors.primary} />, onPress: () => router.push('/pesquisas' as Href) }]
       : []),
+    { key: 'privacidade', label: 'Privacidade e dados', subtitle: 'Baixar seus dados ou encerrar a conta', icon: <Lock size={20} color={colors.primary} />, onPress: () => router.push('/privacidade' as Href) },
     { key: 'logout', label: 'Sair da conta', danger: true, icon: <LogOut size={20} color={colors.action} />, onPress: () => logout.mutate() },
   ]
 
